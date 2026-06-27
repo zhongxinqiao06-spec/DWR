@@ -64,7 +64,7 @@ const agentSpecs: Record<AgentCamp, AgentSpec> = {
     subtitle: '技术、交付、财务、法务、销售、总经理等多顾问协同支撑乙方用户。',
     resource: 'vendor-advisor-agents',
     listKey: 'vendorAgents',
-    accent: '#2563eb'
+    accent: '#38bdf8'
   },
   buyer: {
     camp: 'buyer',
@@ -72,7 +72,7 @@ const agentSpecs: Record<AgentCamp, AgentSpec> = {
     subtitle: '模拟压价、压周期、扩范围、卡验收、压付款和质疑报价。',
     resource: 'buyer-opponent-agents',
     listKey: 'buyerAgents',
-    accent: '#dc2626',
+    accent: '#f472b6',
     jsonField: 'pressure_types_json',
     jsonLabel: '压力类型 JSON'
   },
@@ -82,7 +82,7 @@ const agentSpecs: Record<AgentCamp, AgentSpec> = {
     subtitle: '复盘利润、交付、法务、现金流、成单概率和沟通质量。',
     resource: 'review-agents',
     listKey: 'reviewAgents',
-    accent: '#7c3aed',
+    accent: '#8b5cf6',
     jsonField: 'review_dimensions_json',
     jsonLabel: '复盘维度 JSON'
   }
@@ -1292,7 +1292,39 @@ onMounted(loadOptions)
 </template>
 
 <style scoped lang="less">
+.ao-card-3d() {
+  border: 1px solid var(--ao-card-border);
+  border-radius: 10px;
+  background: var(--ao-card-bg);
+  box-shadow: var(--ao-card-shadow);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.ao-card-3d-hover() {
+  &:hover {
+    border-color: var(--ao-border-strong);
+    box-shadow: var(--ao-card-shadow-hover);
+    transform: translateY(-1px);
+  }
+}
+
 .orchestration-page {
+  --ao-card-bg: var(--dw-card-bg, linear-gradient(180deg, rgba(46, 53, 68, 0.96) 0%, rgba(32, 38, 50, 0.98) 100%));
+  --ao-card-border: var(--dw-card-border, rgba(148, 162, 194, 0.16));
+  --ao-card-shadow: var(--dw-card-shadow);
+  --ao-card-shadow-hover: var(--dw-card-shadow-hover);
+  --ao-surface-active: rgba(139, 92, 246, 0.2);
+  --ao-border: rgba(148, 162, 194, 0.18);
+  --ao-border-strong: rgba(139, 92, 246, 0.36);
+  --ao-text-sub: #b8aed4;
+  --ao-success-bg: rgba(52, 211, 153, 0.1);
+  --ao-success-border: rgba(52, 211, 153, 0.28);
+  --ao-warn-bg: rgba(251, 191, 36, 0.08);
+  --ao-warn-border: rgba(251, 191, 36, 0.28);
+
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1350,12 +1382,17 @@ onMounted(loadOptions)
 }
 
 .primary-health-item {
+  .ao-card-3d();
   display: flex;
   min-height: 34px;
   padding: 7px 11px;
-  border: 1px solid var(--el-color-success-light-5);
-  border-radius: 6px;
-  background: var(--el-color-success-light-9);
+  border-color: var(--ao-success-border);
+  background:
+    linear-gradient(165deg, rgba(52, 211, 153, 0.12) 0%, rgba(32, 38, 50, 0.96) 100%);
+  box-shadow:
+    0 4px 12px rgba(4, 6, 12, 0.4),
+    inset 0 1px 0 rgba(52, 211, 153, 0.14),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.22);
   gap: 10px;
   align-items: center;
   justify-content: space-between;
@@ -1363,19 +1400,25 @@ onMounted(loadOptions)
   strong {
     flex: 0 0 auto;
     font-size: 13px;
+    color: #dceee4;
   }
 
   span {
     min-width: 0;
-    color: var(--el-text-color-secondary);
+    color: var(--ao-text-sub);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   &.invalid {
-    border-color: var(--el-color-warning-light-5);
-    background: var(--el-color-warning-light-9);
+    border-color: var(--ao-warn-border);
+    background:
+      linear-gradient(165deg, rgba(251, 191, 36, 0.1) 0%, rgba(32, 38, 50, 0.96) 100%);
+
+    strong {
+      color: #f0e4c8;
+    }
   }
 }
 
@@ -1388,27 +1431,23 @@ onMounted(loadOptions)
 }
 
 .camp-button {
+  .ao-card-3d();
+  .ao-card-3d-hover();
   display: flex;
   min-height: 44px;
   padding: 8px 12px;
   text-align: left;
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
   cursor: pointer;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  transition:
-    border-color 0.16s ease,
-    background-color 0.16s ease;
 
   span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    color: var(--ao-text-sub);
   }
 
   strong {
@@ -1418,15 +1457,25 @@ onMounted(loadOptions)
   }
 
   &.active {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--ao-border-strong));
+    background:
+      linear-gradient(165deg, color-mix(in srgb, var(--accent) 18%, transparent) 0%, rgba(32, 38, 50, 0.97) 100%);
+    box-shadow:
+      0 6px 16px rgba(4, 6, 12, 0.46),
+      inset 0 1px 0 color-mix(in srgb, var(--accent) 24%, transparent),
+      inset 0 -2px 6px rgba(0, 0, 0, 0.24),
+      0 0 14px color-mix(in srgb, var(--accent) 16%, transparent);
+
+    span {
+      color: var(--dw-text-main, #eef1f8);
+    }
   }
 }
 
 .orchestration-grid {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: minmax(0, 0.95fr) minmax(420px, 1.05fr);
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
   gap: 14px;
   min-height: 0;
   overflow: hidden;
@@ -1434,12 +1483,10 @@ onMounted(loadOptions)
 
 .agent-lane,
 .runtime-detail {
+  .ao-card-3d();
   min-width: 0;
   min-height: 0;
   padding: 14px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  background: var(--el-bg-color);
 }
 
 .agent-lane,
@@ -1480,19 +1527,34 @@ onMounted(loadOptions)
 }
 
 .agent-card {
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  background: var(--el-fill-color-blank);
-}
-
-.agent-card {
+  .ao-card-3d();
+  .ao-card-3d-hover();
   min-width: 0;
   padding: 10px;
   cursor: pointer;
 
+  &:hover {
+    border-color: rgba(139, 92, 246, 0.32);
+  }
+
   &.selected {
-    border-color: var(--el-color-primary);
-    background: var(--el-color-primary-light-9);
+    border-color: rgba(139, 92, 246, 0.5);
+    background:
+      linear-gradient(180deg, rgba(139, 92, 246, 0.16) 0%, rgba(40, 46, 60, 0.97) 40%, rgba(30, 36, 48, 0.98) 100%);
+    box-shadow:
+      0 8px 22px rgba(4, 6, 12, 0.5),
+      inset 0 1px 0 rgba(200, 210, 230, 0.14),
+      inset 0 -2px 8px rgba(0, 0, 0, 0.24),
+      0 0 14px rgba(139, 92, 246, 0.16);
+
+    h3 {
+      color: #f2eef8;
+    }
+
+    p,
+    .agent-card-meta {
+      color: #c4bdd4;
+    }
   }
 
   h3,
@@ -1515,7 +1577,9 @@ onMounted(loadOptions)
   margin-top: 8px;
   padding: 7px 9px;
   border-radius: 6px;
-  background: var(--el-fill-color-lighter);
+  border: 1px solid rgba(139, 92, 246, 0.2);
+  background: rgba(139, 92, 246, 0.1);
+  color: #ddd6f0;
   font-weight: 600;
   line-height: 1.35;
   overflow: hidden;
@@ -1577,18 +1641,15 @@ onMounted(loadOptions)
 }
 
 .runtime-cap {
+  .ao-card-3d();
+  .ao-card-3d-hover();
   min-height: 74px;
   padding: 10px;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  background: var(--el-bg-color);
 
   strong {
     display: block;
-  }
-
-  strong {
     margin-top: 6px;
+    color: #ece8f0;
     line-height: 1.35;
   }
 

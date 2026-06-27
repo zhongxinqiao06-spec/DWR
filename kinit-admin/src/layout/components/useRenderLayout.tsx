@@ -41,27 +41,39 @@ export const useRenderLayout = () => {
       <>
         <div
           class={[
-            'absolute top-0 left-0 h-full layout-border__right',
-            { '!fixed z-3000': mobile.value }
+            'dw-sidebar absolute top-0 left-0 h-full',
+            {
+              '!fixed z-3000': mobile.value,
+              '!w-[var(--left-menu-min-width)]': collapse.value && !mobile.value,
+              '!w-[var(--left-menu-max-width)]': !collapse.value && !mobile.value
+            }
           ]}
         >
           {logo.value ? (
-            <Logo
-              class={[
-                'bg-[var(--left-menu-bg-color)] relative',
-                {
-                  '!pl-0': mobile.value && collapse.value,
-                  'w-[var(--left-menu-min-width)]': appStore.getCollapse,
-                  'w-[var(--left-menu-max-width)]': !appStore.getCollapse
-                }
-              ]}
-              style="transition: all var(--transition-time-02);"
-            ></Logo>
+            <div class="dw-sidebar-brand">
+              <Logo
+                class={[
+                  'relative',
+                  {
+                    '!pl-0': mobile.value && collapse.value,
+                    'w-full': true
+                  }
+                ]}
+                style="transition: all var(--transition-time-02);"
+              ></Logo>
+            </div>
           ) : undefined}
-          <Menu class={[{ '!h-[calc(100%-var(--logo-height))]': logo.value }]}></Menu>
+          <Menu
+            class={[
+              {
+                '!h-[calc(100%-var(--dw-sidebar-brand-offset))]': logo.value
+              }
+            ]}
+          ></Menu>
         </div>
         <div
           class={[
+            'dw-main',
             `${prefixCls}-content`,
             'absolute top-0 h-[100%]',
             {
@@ -79,7 +91,7 @@ export const useRenderLayout = () => {
             class={[
               `${prefixCls}-content-scrollbar`,
               {
-                '!h-[calc(100%-var(--top-tool-height)-var(--tags-view-height))] mt-[calc(var(--top-tool-height)+var(--tags-view-height))]':
+                '!h-[calc(100%-var(--dw-header-height)-var(--tags-view-height))] mt-[calc(var(--dw-header-height)+var(--tags-view-height))]':
                   fixedHeader.value
               }
             ]}
@@ -99,7 +111,7 @@ export const useRenderLayout = () => {
             >
               <ToolHeader
                 class={[
-                  'bg-[var(--top-header-bg-color)]',
+                  'dw-header',
                   {
                     'layout-border__bottom': !tagsView.value
                   }
@@ -121,15 +133,20 @@ export const useRenderLayout = () => {
   const renderTopLeft = () => {
     return (
       <>
-        <div class="flex items-center bg-[var(--top-header-bg-color)] relative layout-border__bottom dark:bg-[var(--el-bg-color)]">
-          {logo.value ? <Logo class="custom-hover"></Logo> : undefined}
+        <div class="dw-header flex items-center relative w-full">
+          {logo.value ? (
+            <div class="dw-sidebar-brand !mb-0 !mr-14px shrink-0">
+              <Logo class="custom-hover"></Logo>
+            </div>
+          ) : undefined}
 
-          <ToolHeader class="flex-1"></ToolHeader>
+          <ToolHeader class="flex-1 !px-0"></ToolHeader>
         </div>
-        <div class="absolute top-[var(--logo-height)+1px] left-0 w-full h-[calc(100%-1px-var(--logo-height))] flex">
-          <Menu class="!h-full relative layout-border__right"></Menu>
+        <div class="absolute top-[calc(var(--dw-header-height)+1px)] left-0 w-full h-[calc(100%-var(--dw-header-height)-1px)] flex">
+          <Menu class="dw-sidebar !h-full relative !w-[var(--left-menu-max-width)]"></Menu>
           <div
             class={[
+              'dw-main',
               `${prefixCls}-content`,
               'h-[100%]',
               {
@@ -180,23 +197,28 @@ export const useRenderLayout = () => {
       <>
         <div
           class={[
-            'flex items-center justify-between bg-[var(--top-header-bg-color)] relative',
+            'dw-header flex items-center justify-between relative w-full',
             {
               'layout-border__bottom': !tagsView.value
             }
           ]}
         >
-          {logo.value ? <Logo class="custom-hover"></Logo> : undefined}
-          <Menu class="flex-1 px-10px h-[var(--top-tool-height)]"></Menu>
-          <ToolHeader></ToolHeader>
+          {logo.value ? (
+            <div class="dw-sidebar-brand !mb-0 shrink-0">
+              <Logo class="custom-hover"></Logo>
+            </div>
+          ) : undefined}
+          <Menu class="flex-1 px-10px h-[var(--dw-header-height)]"></Menu>
+          <ToolHeader class="!px-0"></ToolHeader>
         </div>
         <div
           class={[
+            'dw-main',
             `${prefixCls}-content`,
             'w-full',
             {
-              'h-[calc(100%-var(--top-tool-height))]': !fixedHeader.value,
-              'h-[calc(100%-var(--tags-view-height)-var(--top-tool-height))]': fixedHeader.value
+              'h-[calc(100%-var(--dw-header-height))]': !fixedHeader.value,
+              'h-[calc(100%-var(--tags-view-height)-var(--dw-header-height))]': fixedHeader.value
             }
           ]}
         >
@@ -214,7 +236,7 @@ export const useRenderLayout = () => {
                 class={[
                   'layout-border__bottom layout-border__top relative',
                   {
-                    '!fixed w-full top-[calc(var(--top-tool-height)+1px)] left-0': fixedHeader.value
+                    '!fixed w-full top-[calc(var(--dw-header-height)+1px)] left-0': fixedHeader.value
                   }
                 ]}
                 style="transition: width var(--transition-time-02), left var(--transition-time-02);"
@@ -231,15 +253,20 @@ export const useRenderLayout = () => {
   const renderCutMenu = () => {
     return (
       <>
-        <div class="flex items-center bg-[var(--top-header-bg-color)] relative layout-border__bottom">
-          {logo.value ? <Logo class="custom-hover !pr-15px"></Logo> : undefined}
+        <div class="dw-header flex items-center relative w-full">
+          {logo.value ? (
+            <div class="dw-sidebar-brand !mb-0 !mr-14px shrink-0">
+              <Logo class="custom-hover !pr-15px"></Logo>
+            </div>
+          ) : undefined}
 
-          <ToolHeader class="flex-1"></ToolHeader>
+          <ToolHeader class="flex-1 !px-0"></ToolHeader>
         </div>
-        <div class="absolute top-[var(--logo-height)] left-0 w-[calc(100%-2px)] h-[calc(100%-var(--logo-height))] flex">
+        <div class="absolute top-[var(--dw-header-height)] left-0 w-[calc(100%-2px)] h-[calc(100%-var(--dw-header-height))] flex">
           <TabMenu></TabMenu>
           <div
             class={[
+              'dw-main',
               `${prefixCls}-content`,
               'h-[100%]',
               {

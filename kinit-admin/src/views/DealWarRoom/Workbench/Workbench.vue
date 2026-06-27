@@ -1182,21 +1182,23 @@ onMounted(loadWorkbenchData)
 
 <style scoped lang="less">
 .workbench-page {
-  --bg: #f4f7fb;
-  --card: #fff;
-  --line: #dfe7f2;
-  --text: #172033;
-  --muted: #667085;
-  --blue: #2f6bff;
-  --blue-soft: #eef4ff;
-  --green: #16a34a;
-  --green-soft: #edfdf4;
-  --red: #e5484d;
-  --red-soft: #fff1f2;
-  --orange: #b45309;
-  --orange-soft: #fff7e6;
-  --purple: #7c3aed;
-  --purple-soft: #f4efff;
+  --bg: var(--dw-page-bg);
+  --card: var(--dw-surface);
+  --card-soft: rgba(67, 39, 113, 0.82);
+  --card-strong: rgba(55, 30, 99, 0.96);
+  --line: var(--dw-border);
+  --text: var(--dw-text-main);
+  --muted: var(--dw-text-muted);
+  --blue: var(--dw-accent-blue);
+  --blue-soft: rgba(75, 139, 255, 0.12);
+  --green: var(--dw-success);
+  --green-soft: rgba(34, 214, 141, 0.12);
+  --red: var(--dw-error);
+  --red-soft: rgba(255, 77, 77, 0.12);
+  --orange: var(--dw-gold);
+  --orange-soft: rgba(255, 196, 0, 0.12);
+  --purple: var(--dw-purple);
+  --purple-soft: rgba(139, 92, 246, 0.14);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -1205,8 +1207,10 @@ onMounted(loadWorkbenchData)
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  background: radial-gradient(ellipse 70% 50% at 50% 0%, rgba(124, 58, 237, 0.12), transparent 55%),
-    linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-mid) 50%, var(--bg-surface) 100%);
+  background:
+    radial-gradient(ellipse 62% 48% at 50% 0%, rgba(139, 92, 246, 0.14), transparent 58%),
+    radial-gradient(ellipse 42% 40% at 96% 100%, rgba(56, 189, 248, 0.06), transparent 60%),
+    linear-gradient(160deg, #161922 0%, #1a1e2a 52%, #1d212e 100%);
 }
 .bg-circuit {
   display: none;
@@ -1221,7 +1225,7 @@ onMounted(loadWorkbenchData)
   pointer-events: none;
   z-index: 0;
   opacity: 0.08;
-  background: radial-gradient(circle, rgba(191, 94, 255, 0.3) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(178, 59, 255, 0.34) 0%, transparent 70%);
   filter: blur(60px);
 }
 .star-dust {
@@ -1229,7 +1233,7 @@ onMounted(loadWorkbenchData)
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.35;
+  opacity: 0.48;
   background-image: radial-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px);
   background-size: 24px 24px;
 }
@@ -1257,14 +1261,14 @@ onMounted(loadWorkbenchData)
   height: 400px;
   top: -80px;
   left: 20%;
-  background: rgba(124, 58, 237, 0.1);
+  background: rgba(139, 92, 246, 0.12);
 }
 .ambient-b {
   width: 320px;
   height: 320px;
   bottom: -40px;
   right: 15%;
-  background: rgba(191, 94, 255, 0.06);
+  background: rgba(0, 229, 255, 0.06);
   animation-delay: -4s;
 }
 
@@ -1274,13 +1278,22 @@ onMounted(loadWorkbenchData)
 
 button {
   height: 30px;
-  border: 1px solid #d6deeb;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fff;
+  background: var(--card-soft);
   color: var(--text);
   padding: 0 12px;
   font-size: 13px;
   cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+button:not(:disabled):hover {
+  border-color: rgba(178, 59, 255, 0.44);
+  background: rgba(139, 92, 246, 0.16);
+  box-shadow: var(--dw-glow-purple-soft);
+  transform: translateY(-1px);
 }
 
 button:disabled {
@@ -1289,9 +1302,10 @@ button:disabled {
 }
 
 button.primary {
-  border-color: var(--blue);
-  background: var(--blue);
+  border-color: transparent;
+  background: var(--dw-gradient-brand);
   color: #fff;
+  box-shadow: var(--dw-glow-purple);
 }
 
 button.green {
@@ -1314,7 +1328,8 @@ button.danger {
   gap: 12px;
   padding: 7px 12px;
   border-bottom: 1px solid var(--line);
-  background: #fff;
+  background: rgba(55, 30, 99, 0.94);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 8px 24px rgba(23, 6, 52, 0.2);
 }
 
 .title-block {
@@ -1384,19 +1399,19 @@ h1 {
 }
 
 .status-pill.gray {
-  background: #f1f5f9;
-  color: #475467;
+  background: var(--card-soft);
+  color: var(--muted);
 }
 
 .config-bar {
   flex: 0 0 58px;
   display: grid;
-  grid-template-columns: minmax(220px, 1.1fr) repeat(3, minmax(190px, 1fr)) auto;
+  grid-template-columns: minmax(0, 1.1fr) repeat(3, minmax(0, 1fr)) auto;
   gap: 8px;
   align-items: center;
   padding: 6px 10px;
   border-bottom: 1px solid var(--line);
-  background: #fff;
+  background: rgba(61, 34, 107, 0.94);
 }
 
 .config-field {
@@ -1462,7 +1477,7 @@ h1 {
   gap: 8px;
   padding: 3px 10px;
   border-bottom: 1px solid var(--line);
-  background: #fbfcff;
+  background: rgba(75, 44, 124, 0.7);
 }
 
 .health-card {
@@ -1470,16 +1485,16 @@ h1 {
   align-items: center;
   gap: 8px;
   height: 24px;
-  border: 1px solid #bbf7d0;
+  border: 1px solid rgba(34, 214, 141, 0.34);
   border-radius: 6px;
   background: var(--green-soft);
   padding: 0 10px;
-  color: #166534;
+  color: #83f1be;
   font-size: 12px;
 }
 
 .health-card.danger {
-  border-color: #fecdd3;
+  border-color: rgba(255, 77, 77, 0.34);
   background: var(--red-soft);
   color: var(--red);
 }
@@ -1497,7 +1512,7 @@ h1 {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 280px minmax(480px, 1fr) 380px;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 340px);
   grid-template-rows: minmax(0, 1fr) 210px;
   gap: 8px;
   padding: 8px;
@@ -1509,7 +1524,17 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card);
-  box-shadow: 0 10px 28px rgba(16, 24, 40, 0.05);
+  box-shadow: var(--dw-shadow-card);
+  backdrop-filter: var(--dw-glass-blur);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.panel:hover {
+  border-color: var(--dw-border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 16px 38px rgba(23, 6, 52, 0.26),
+    0 0 20px rgba(178, 59, 255, 0.16);
 }
 
 .panel-head {
@@ -1571,10 +1596,10 @@ h1 {
 }
 
 .buyer-demand-card {
-  border: 1px solid #fecdd3;
+  border: 1px solid rgba(255, 77, 77, 0.34);
   border-left: 5px solid var(--red);
   border-radius: 8px;
-  background: #fff7f7;
+  background: rgba(255, 77, 77, 0.08);
   padding: 12px;
   margin-bottom: 10px;
 }
@@ -1589,7 +1614,7 @@ h1 {
 
 .buyer-demand-card p {
   margin: 8px 0 0;
-  color: #344054;
+  color: var(--dw-text-sub);
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1598,7 +1623,7 @@ h1 {
 .buyer-work-item {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--card-soft);
   padding: 10px;
   margin-bottom: 8px;
 }
@@ -1618,7 +1643,7 @@ h1 {
 .buyer-angle {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfcff;
+  background: var(--card-soft);
   padding: 10px;
   margin-bottom: 8px;
 }
@@ -1645,14 +1670,14 @@ h1 {
   margin: 8px 0;
   overflow: hidden;
   border-radius: 999px;
-  background: #eef2f7;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .buyer-angle-bar i {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--red), #f59e0b);
+  background: linear-gradient(90deg, var(--red), var(--orange));
 }
 
 .buyer-angle p {
@@ -1665,10 +1690,10 @@ h1 {
 .conversation-list {
   background: linear-gradient(
       90deg,
-      rgba(229, 72, 77, 0.045) 0 49.8%,
-      rgba(47, 107, 255, 0.05) 49.8% 100%
+      rgba(255, 77, 77, 0.055) 0 49.8%,
+      rgba(75, 139, 255, 0.075) 49.8% 100%
     ),
-    #fbfcff;
+    rgba(50, 28, 92, 0.7);
 }
 
 .message-card {
@@ -1676,19 +1701,19 @@ h1 {
   margin-bottom: 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--card-strong);
   padding: 13px;
 }
 
 .message-card.buyer {
   margin-right: auto;
-  border-color: #fecdd3;
+  border-color: rgba(255, 77, 77, 0.34);
   border-left: 5px solid var(--red);
 }
 
 .message-card.vendor {
   margin-left: auto;
-  border-color: #bfdbfe;
+  border-color: rgba(75, 139, 255, 0.42);
   border-left: 5px solid var(--blue);
 }
 
@@ -1706,7 +1731,7 @@ h1 {
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  background: #eff6ff;
+  background: var(--blue-soft);
   color: var(--blue);
   font-weight: 900;
 }
@@ -1732,7 +1757,7 @@ h1 {
 .agent-card p,
 .decision-card p {
   margin: 0;
-  color: #344054;
+  color: var(--dw-text-sub);
   font-size: 13px;
   line-height: 1.65;
   white-space: pre-wrap;
@@ -1748,13 +1773,13 @@ h1 {
 
 .tags span {
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #475467;
+  background: var(--card-soft);
+  color: var(--muted);
   padding: 4px 8px;
   font-size: 11px;
   font-weight: 600;
-  border: 1px solid var(--glass-border);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  background: rgba(139, 92, 246, 0.08);
   color: var(--muted);
 }
 
@@ -1763,7 +1788,7 @@ h1 {
   margin-bottom: 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--card-strong);
   padding: 10px;
 }
 
@@ -1779,20 +1804,20 @@ h1 {
   min-height: 0;
   overflow: auto;
   border-radius: 6px;
-  background: #f8fafc;
+  background: rgba(21, 23, 54, 0.62);
   padding: 8px;
   font-size: 12px;
   line-height: 1.55;
 }
 
 .decision-card.vendor {
-  border-color: #bfdbfe;
-  background: #f8fbff;
+  border-color: rgba(75, 139, 255, 0.42);
+  background: rgba(75, 139, 255, 0.08);
 }
 
 .decision-card.buyer {
-  border-color: #fecdd3;
-  background: #fff7f7;
+  border-color: rgba(255, 77, 77, 0.34);
+  background: rgba(255, 77, 77, 0.08);
 }
 
 .decision-title,
@@ -1808,8 +1833,8 @@ h1 {
 .decision-title span,
 .agent-card-head span {
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #475467;
+  background: var(--card-soft);
+  color: var(--muted);
   padding: 3px 7px;
   font-size: 11px;
   font-weight: 800;
@@ -1823,7 +1848,7 @@ h1 {
 .decision-card ul {
   margin: 0;
   padding-left: 18px;
-  color: #344054;
+  color: var(--dw-text-sub);
   font-size: 12px;
   line-height: 1.75;
   p {
@@ -1865,11 +1890,12 @@ textarea {
   flex: 1;
   min-height: 94px;
   resize: none;
-  border: 1px solid #d8e0ec;
+  border: 1px solid var(--line);
   border-radius: 8px;
   outline: none;
   padding: 10px;
   color: var(--text);
+  background: rgba(50, 28, 92, 0.84);
   font: inherit;
   font-size: 13px;
   line-height: 1.55;
@@ -1877,7 +1903,7 @@ textarea {
 
 textarea:focus {
   border-color: var(--blue);
-  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.1);
+  box-shadow: 0 0 0 3px rgba(75, 139, 255, 0.14);
 }
 
 .button-row {
@@ -1892,13 +1918,13 @@ textarea:focus {
   display: grid;
   grid-template-columns: 170px 1fr;
   gap: 8px;
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid var(--dw-divider);
   padding: 8px 0;
   font-size: 12px;
 }
 
 .trace-item strong {
-  color: #344054;
+  color: var(--dw-text-sub);
 }
 
 .trace-item span {
@@ -1916,7 +1942,7 @@ textarea:focus {
   justify-content: center;
   border: 1px dashed var(--line);
   border-radius: 8px;
-  background: #fbfcff;
+  background: rgba(75, 44, 124, 0.62);
   color: var(--muted);
   font-size: 13px;
   text-align: center;
@@ -1924,7 +1950,7 @@ textarea:focus {
 }
 
 .report-copy {
-  color: #344054;
+  color: var(--dw-text-sub);
   font-size: 13px;
   line-height: 1.7;
 }

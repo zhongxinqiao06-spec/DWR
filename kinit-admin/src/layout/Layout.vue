@@ -47,7 +47,14 @@ export default defineComponent({
   name: 'Layout',
   setup() {
     return () => (
-      <section class={[prefixCls, `${prefixCls}__${layout.value}`, 'w-[100%] h-[100%] relative']}>
+      <section
+        class={[
+          prefixCls,
+          `${prefixCls}__${layout.value}`,
+          'dw-layout',
+          'w-[100%] h-[100%] relative'
+        ]}
+      >
         {mobile.value && !collapse.value ? (
           <div
             class="absolute top-0 left-0 w-full h-full opacity-30 z-99 bg-[var(--el-color-black)]"
@@ -55,7 +62,7 @@ export default defineComponent({
           ></div>
         ) : undefined}
 
-        {renderLayout()}
+        <div class="dw-layout-shell">{renderLayout()}</div>
 
         <Backtop></Backtop>
 
@@ -70,11 +77,15 @@ export default defineComponent({
 @prefix-cls: ~'@{namespace}-layout';
 
 .@{prefix-cls} {
-  background-color: var(--app-content-bg-color);
   .@{prefix-cls}-content-scrollbar {
+    max-width: 100%;
+
     & > :deep(.el-scrollbar__wrap) {
+      overflow-x: hidden !important;
+
       & > .@{elNamespace}-scrollbar__view {
         display: flex;
+        max-width: 100%;
         height: 100% !important;
         flex-direction: column;
       }
