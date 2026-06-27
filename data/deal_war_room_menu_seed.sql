@@ -18,7 +18,7 @@ VALUES
 (9001,'数据管理','ep:files','/deal/data/materials','#','/deal/data',0,0,10,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9002,'乙方作战配置','material-symbols:engineering','/deal/vendor/role-profiles','#','/deal/vendor',0,0,20,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9003,'甲方对抗配置','material-symbols:psychology','/deal/buyer/profile-templates','#','/deal/buyer',0,0,30,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
-(9004,'Agent 角色配置','carbon:bot','/deal/agent-config/orchestration','#','/deal/agent-config',0,0,40,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
+(9004,'Agent 角色配置','carbon:bot','/deal/agent-config/model-providers','#','/deal/agent-config',0,0,40,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9005,'对抗工作台','fluent:board-20-filled',NULL,'views/DealWarRoom/Workbench/Workbench','/deal/workbench',0,0,50,'1',NULL,'deal:workbench:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
 (9010,'项目材料库',NULL,NULL,'views/DealWarRoom/Data/MaterialLibrary','materials',0,0,10,'1',9001,'deal:data:material:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),

@@ -125,7 +125,7 @@ const profileDialogVisible = ref(false)
 const optionDialogVisible = ref(false)
 const profileBindAfterSave = ref(false)
 const agentDialogTitle = ref('编辑 Agent')
-const profileDialogTitle = ref('编辑 Runtime Profile')
+const profileDialogTitle = ref('编辑运行配置档案')
 const optionDialogTitle = ref('编辑运行选项')
 const options = ref<any>({
   vendorAgents: [],
@@ -464,7 +464,15 @@ const optionLabel = (row: any, nameField: string, codeField?: string) => {
 }
 
 const effectiveProfile = (agent: any) => agent?.effective_runtime_profile
-const profileSourceLabel = (agent: any) => agent?.effective_runtime_profile_source || '未解析'
+const profileSourceLabel = (agent: any) => {
+  const source = agent?.effective_runtime_profile_source
+  const sourceLabels: Record<string, string> = {
+    'agent.runtime_profile_id': 'Agent 绑定运行配置',
+    'camp.default_runtime_profile': '阵营默认运行配置',
+    'agent.legacy_fields': '兼容旧配置'
+  }
+  return sourceLabels[source] || '未解析'
+}
 
 const effectiveProfileMeta = computed<any[]>(() => {
   const profile = currentRuntimeProfile.value
@@ -641,13 +649,13 @@ const openProfileDialog = (profile?: any, bindAfterSave = false) => {
     status: profile?.status ?? 1,
     sort: profile?.sort ?? 0
   })
-  profileDialogTitle.value = `${profile ? '编辑' : '新增'} Runtime Profile`
+  profileDialogTitle.value = `${profile ? '编辑' : '新增'}运行配置档案`
   profileDialogVisible.value = true
 }
 
 const saveProfile = async () => {
   if (!profileForm.profile_code || !profileForm.profile_name) {
-    ElMessage.warning('请填写 Profile 编码和名称')
+    ElMessage.warning('请填写运行档案编码和名称')
     return
   }
   profileSaveLoading.value = true
@@ -667,7 +675,7 @@ const saveProfile = async () => {
       await bindAgentRuntimeProfileApi(activeCamp.value, selectedAgent.value.id, savedProfileId)
       selectedRuntimeProfileId.value = savedProfileId
     }
-    ElMessage.success('Runtime Profile 已保存')
+    ElMessage.success('运行配置档案已保存')
     profileDialogVisible.value = false
     await loadOptions()
   } finally {
@@ -687,7 +695,7 @@ const bindSelectedRuntimeProfile = async () => {
       selectedAgent.value.id,
       selectedRuntimeProfileId.value
     )
-    ElMessage.success('Runtime Profile 已绑定')
+    ElMessage.success('运行配置档案已绑定')
     await loadOptions()
   } finally {
     runtimeBindingLoading.value = false
@@ -740,7 +748,7 @@ const openRuntimeOptionDialog = (item: any, createNew = false) => {
   const config = runtimeOptionConfigs[item.resource]
   if (!config) return
   if (!currentRuntimeProfile.value) {
-    ElMessage.warning('请先绑定或新增 Runtime Profile')
+    ElMessage.warning('请先绑定或新增运行配置档案')
     return
   }
   Object.keys(optionForm).forEach((key) => delete optionForm[key])
@@ -854,7 +862,7 @@ onMounted(loadOptions)
           >
         </div>
         <div class="header-actions">
-          <BaseButton @click="openProfileDialog()">新增 Runtime Profile</BaseButton>
+          <BaseButton @click="openProfileDialog()">新增运行配置档案</BaseButton>
           <BaseButton type="primary" :loading="loading" @click="loadOptions">刷新</BaseButton>
         </div>
       </div>
@@ -916,7 +924,7 @@ onMounted(loadOptions)
                 </div>
               </div>
               <div class="runtime-pill">
-                {{ effectiveProfile(agent)?.profile_name || '未绑定 Runtime Profile' }}
+                {{ effectiveProfile(agent)?.profile_name || '未绑定运行配置档案' }}
               </div>
               <div class="agent-card-meta">
                 <span>来源：{{ profileSourceLabel(agent) }}</span>
@@ -953,7 +961,7 @@ onMounted(loadOptions)
                 v-model="selectedRuntimeProfileId"
                 clearable
                 filterable
-                placeholder="选择 Runtime Profile"
+                placeholder="选择运行配置档案"
                 class="runtime-select"
               >
                 <ElOption
@@ -970,12 +978,12 @@ onMounted(loadOptions)
               >
                 保存绑定
               </BaseButton>
-              <BaseButton @click="openProfileDialog(undefined, true)">新增 Runtime</BaseButton>
+              <BaseButton @click="openProfileDialog(undefined, true)">新增运行配置</BaseButton>
               <BaseButton
                 :disabled="!currentRuntimeProfile?.id"
                 @click="openProfileDialog(currentRuntimeProfile)"
               >
-                编辑 Runtime
+                编辑运行配置
               </BaseButton>
             </div>
             <div class="runtime-cap-grid">
@@ -1096,7 +1104,7 @@ onMounted(loadOptions)
           controls-position="right"
         />
       </ElFormItem>
-      <ElFormItem label="Runtime Profile">
+      <ElFormItem label="运行配置档案">
         <ElSelect v-model="agentForm.runtime_profile_id" clearable filterable class="form-full">
           <ElOption
             v-for="profile in profileOptionsForCamp"
@@ -1135,10 +1143,10 @@ onMounted(loadOptions)
     destroy-on-close
   >
     <ElForm label-position="top" class="edit-form-grid">
-      <ElFormItem label="Profile 编码">
+      <ElFormItem label="运行档案编码">
         <ElInput v-model="profileForm.profile_code" clearable />
       </ElFormItem>
-      <ElFormItem label="Profile 名称">
+      <ElFormItem label="运行档案名称">
         <ElInput v-model="profileForm.profile_name" clearable />
       </ElFormItem>
       <ElFormItem label="适用阵营">
@@ -1189,7 +1197,7 @@ onMounted(loadOptions)
           />
         </ElSelect>
       </ElFormItem>
-      <ElFormItem label="RAG Profile">
+      <ElFormItem label="RAG 调度">
         <ElSelect v-model="profileForm.rag_profile_id" clearable filterable class="form-full">
           <ElOption
             v-for="rag in options.ragProfiles || []"
@@ -1199,7 +1207,7 @@ onMounted(loadOptions)
           />
         </ElSelect>
       </ElFormItem>
-      <ElFormItem label="MCP Policy">
+      <ElFormItem label="MCP 策略">
         <ElSelect v-model="profileForm.mcp_policy_id" clearable filterable class="form-full">
           <ElOption
             v-for="policy in options.mcpPolicies || []"

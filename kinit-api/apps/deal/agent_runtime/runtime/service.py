@@ -446,7 +446,7 @@ class DealAgentRuntime:
         profile = await self.db.get(agent_models.DealAgentRuntimeProfile, int(profile_id))
         if profile and not profile.is_delete and profile.enabled == 1 and profile.status == 1:
             return profile
-        raise ValueError(f"指定的 Runtime Profile 不可用: {profile_id}")
+        raise ValueError(f"指定的运行配置档案不可用: {profile_id}")
 
     async def _effective_profile(
         self,
@@ -464,7 +464,7 @@ class DealAgentRuntime:
             if profile and not profile.is_delete and profile.enabled == 1 and profile.status == 1:
                 return profile, "agent.runtime_profile_id"
             if strict:
-                raise ValueError(f"{agent.agent_name} 绑定的 Runtime Profile 不可用: {agent.runtime_profile_id}")
+                raise ValueError(f"{agent.agent_name} 绑定的运行配置档案不可用: {agent.runtime_profile_id}")
 
         legacy_profile = self._legacy_profile(agent, camp)
         if legacy_profile:
@@ -473,7 +473,7 @@ class DealAgentRuntime:
         if default_profile:
             return default_profile, "camp.default_runtime_profile"
 
-        raise ValueError(f"{agent.agent_name} 缺少可用 Runtime Profile")
+        raise ValueError(f"{agent.agent_name} 缺少可用运行配置档案")
 
     def _legacy_profile(self, agent: Any, camp: str) -> EffectiveRuntimeProfile | None:
         legacy_fields = {
@@ -486,7 +486,7 @@ class DealAgentRuntime:
         return EffectiveRuntimeProfile(
             id=None,
             profile_code=f"legacy-agent-{agent.id}",
-            profile_name=f"{agent.agent_name} Legacy Runtime",
+            profile_name=f"{agent.agent_name} 兼容旧运行配置",
             agent_camp=camp,
             **legacy_fields,
         )

@@ -213,8 +213,8 @@ const resourceMetas: ResourceMeta[] = [
     nameField: 'profile_name',
     codeField: 'profile_code',
     fields: [
-      { field: 'profile_code', label: 'Profile 编码' },
-      { field: 'profile_name', label: 'Profile 名称' },
+      { field: 'profile_code', label: 'RAG配置编码' },
+      { field: 'profile_name', label: 'RAG配置名称' },
       { field: 'collection_ids_json', label: '集合 ID JSON', type: 'json' },
       { field: 'top_k', label: 'Top K', type: 'number' },
       {

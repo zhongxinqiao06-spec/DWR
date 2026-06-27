@@ -396,7 +396,7 @@ class DealAgentConfigService(DealCrudService):
         if runtime_profile_id:
             profile = await self.db.get(agent_models.DealAgentRuntimeProfile, int(runtime_profile_id))
             if profile is None or profile.is_delete or profile.enabled != 1 or profile.status != 1:
-                raise ValueError("Runtime Profile 不可用")
+                raise ValueError("运行配置档案不可用")
 
         agent = await self.db.get(model, agent_id)
         if agent is None or agent.is_delete:

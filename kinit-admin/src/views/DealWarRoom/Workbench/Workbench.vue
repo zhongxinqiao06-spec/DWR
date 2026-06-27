@@ -216,7 +216,7 @@ const handleRuntimeEvent = (type: RuntimeType, event: DealRuntimeEvent) => {
     }
   }
   if (event.type === 'error') {
-    ElMessage.error(event.message || 'Agent Runtime 运行失败')
+    ElMessage.error(event.message || 'Agent 运行链路执行失败')
   }
   if (event.type === 'done') {
     applyRuntimeOutput(type, event.output || {})
@@ -334,7 +334,7 @@ const runRuntime = async (type: RuntimeType) => {
       handleRuntimeEvent(type, event)
     )
   } catch (error: any) {
-    const message = error?.message || 'Agent Runtime 连接失败'
+    const message = error?.message || 'Agent 运行链路连接失败'
     runtimeEvents.value.push({ type: 'error', message })
     ElMessage.error(message)
   } finally {
@@ -436,7 +436,7 @@ onMounted(loadWorkbenchData)
         <div class="brand-copy">
           <div class="brand-title">DealWarRoom｜真实 Agent 对抗调试台</div>
           <div class="brand-sub"
-            >Agent 读取已配置 Runtime Profile、模型、SkillDAG、RAG 和
+            >Agent 读取已配置运行配置档案、模型、SkillDAG、RAG 和
             MCP；乙方仍由用户确认后发言</div
           >
         </div>
@@ -660,7 +660,7 @@ onMounted(loadWorkbenchData)
         <div class="panel-bd">
           <div class="option-intro">
             <h3>Agent 只提供建议，不自动替乙方发言</h3>
-            <p>甲方压力来自真实 Runtime；你需要选择、编辑并点击“作为乙方发言”。</p>
+            <p>甲方压力来自真实运行链路；你需要选择、编辑并点击“作为乙方发言”。</p>
           </div>
           <button
             v-for="(option, index) in currentScenario.options"
