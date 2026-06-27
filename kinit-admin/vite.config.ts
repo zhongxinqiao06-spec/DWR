@@ -5,7 +5,6 @@ import Vue from '@vitejs/plugin-vue'
 import VueJsx from '@vitejs/plugin-vue-jsx'
 import progress from 'vite-plugin-progress'
 import { ViteEjsPlugin } from 'vite-plugin-ejs'
-import PurgeIcons from 'vite-plugin-purge-icons'
 import ServerUrlCopy from 'vite-plugin-url-copy'
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
 import { createSvgIconsPlugin } from 'vite-plugin-svg-icons'
@@ -67,7 +66,6 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
                 symbolId: 'icon-[dir]-[name]',
                 svgoOptions: true
             }),
-            PurgeIcons(),
             ViteEjsPlugin({
                 title: env.VITE_APP_TITLE
             }),
@@ -145,22 +143,16 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
             include: [
                 'vue',
                 'vue-router',
+                'pinia',
+                'vue-i18n',
                 'vue-types',
                 'element-plus/es/locale/lang/zh-cn',
                 'element-plus/es/locale/lang/en',
-                '@iconify/iconify',
+                '@iconify/vue',
                 '@vueuse/core',
                 'axios',
                 'qs',
-                'echarts',
-                'echarts-wordcloud',
-                'qrcode',
-                '@wangeditor/editor',
-                '@wangeditor/editor-for-vue',
-                'vue-json-pretty',
-                '@zxcvbn-ts/core',
-                'dayjs',
-                'cropperjs'
+                'dayjs'
             ]
         }
     }

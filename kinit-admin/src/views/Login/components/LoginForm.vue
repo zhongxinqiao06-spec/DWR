@@ -15,8 +15,6 @@ import { FormSchema } from '@/components/Form'
 import { Icon } from '@/components/Icon'
 import { BaseButton } from '@/components/Button'
 
-const emit = defineEmits(['to-telephone'])
-
 const { required } = useValidator()
 
 const permissionStore = usePermissionStore()
@@ -28,7 +26,8 @@ const { currentRoute, addRoute, push } = useRouter()
 const { t } = useI18n()
 
 const remember = ref(false)
-const hoverColor = 'var(--el-color-primary)'
+const iconColor = '#f2ecff'
+const hoverColor = '#c987ff'
 
 const rules = {
   telephone: [required()],
@@ -37,19 +36,6 @@ const rules = {
 }
 
 const schema = reactive<FormSchema[]>([
-  {
-    field: 'title',
-    colProps: {
-      span: 24
-    },
-    formItemProps: {
-      slots: {
-        default: () => {
-          return <h2 class="text-2xl font-bold text-center w-[100%]">{t('login.login')}</h2>
-        }
-      }
-    }
-  },
   {
     field: 'telephone',
     label: t('login.telephone'),
@@ -124,15 +110,10 @@ const schema = reactive<FormSchema[]>([
                 <BaseButton
                   loading={loading.value}
                   type="primary"
-                  class="w-[100%]"
+                  class="login-submit-btn w-[100%]"
                   onClick={signIn}
                 >
                   {t('login.login')}
-                </BaseButton>
-              </div>
-              <div class="w-[100%] mt-15px">
-                <BaseButton class="w-[100%]" onClick={toTelephoneLogin}>
-                  {t('login.smsLogin')}
                 </BaseButton>
               </div>
             </>
@@ -201,7 +182,6 @@ const iconSize = 30
 const { formRegister, formMethods } = useForm()
 const { getFormData, getElFormExpose } = formMethods
 const loading = ref(false)
-const iconColor = '#999'
 const redirect = ref<string>('')
 
 watch(
@@ -254,10 +234,6 @@ const getMenu = async () => {
   }
 }
 
-// 手机验证码登录
-const toTelephoneLogin = () => {
-  emit('to-telephone')
-}
 </script>
 
 <template>
@@ -267,7 +243,7 @@ const toTelephoneLogin = () => {
     label-position="top"
     hide-required-asterisk
     size="large"
-    class="dark:(border-1 border-[var(--el-border-color)] border-solid)"
+    class="login-form-inner"
     @register="formRegister"
   />
 </template>

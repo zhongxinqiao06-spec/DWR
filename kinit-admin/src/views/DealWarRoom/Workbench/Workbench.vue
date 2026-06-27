@@ -974,6 +974,7 @@ onMounted(loadWorkbenchData)
       <button type="button" :disabled="isRunning" @click="loadWorkbenchData">刷新配置</button>
     </section>
 
+<<<<<<< HEAD
     <section class="health-row">
       <div class="health-card" :class="{ danger: !orchestrationHealth.vendor?.valid }">
         <strong>乙方主 Agent</strong>
@@ -1009,6 +1010,21 @@ onMounted(loadWorkbenchData)
               </div>
               <div class="buyer-angle-bar"><i :style="{ width: `${angle.value}%` }"></i></div>
               <p>{{ angle.text }}</p>
+=======
+    <main class="workbench-grid">
+      <section class="panel left-think glass-panel glass-panel--left">
+        <div class="panel-hd glass-hd"><span>甲方思考角度</span><span class="pill red">内部推演</span></div>
+        <div class="panel-bd">
+          <div v-if="assessmentOutput" class="assessment-box">
+            <h3>乙方初评摘要</h3>
+            <div
+              v-for="key in ['technical', 'delivery', 'finance', 'legal', 'sales', 'executive']"
+              :key="key"
+              class="assessment-row"
+            >
+              <strong>{{ key }}</strong>
+              <span>{{ shortJson(assessmentOutput[key]) }}</span>
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
             </div>
           </div>
         </div>
@@ -1066,6 +1082,7 @@ onMounted(loadWorkbenchData)
             </div>
             <p>{{ buyerPlan.message }}</p>
           </div>
+<<<<<<< HEAD
           <div
             v-for="panel in agentPanelList"
             :key="panel.key"
@@ -1083,9 +1100,30 @@ onMounted(loadWorkbenchData)
           <div v-if="!agentPanelList.length && !vendorPlan && !buyerPlan" class="empty-state">
             点击“开始乙方分析”后，这里会展示子 Agent 分析流和主 Agent 拍板结果。
           </div>
+=======
+          <ul class="angle-stack">
+            <li
+              v-for="(angle, index) in currentScenario.angles"
+              :key="angleNames[index]"
+              class="angle-row"
+              :class="{ active: currentScenario.weights[index] === activeAngle }"
+            >
+              <span class="angle-mark">{{ angleMarks[index] }}</span>
+              <div class="angle-content">
+                <div class="angle-title">{{ angleNames[index] }}</div>
+                <p>{{ angle }}</p>
+                <div class="weight-track">
+                  <span :style="{ width: `${currentScenario.weights[index]}%` }"></span>
+                </div>
+              </div>
+              <span class="weight-val">{{ currentScenario.weights[index] }}</span>
+            </li>
+          </ul>
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
         </div>
       </aside>
 
+<<<<<<< HEAD
       <section class="approval-panel panel">
         <div class="panel-head">
           <strong>用户审批聊天区</strong>
@@ -1094,6 +1132,165 @@ onMounted(loadWorkbenchData)
         <div class="approval-grid">
           <div class="approval-left">
             <label>调整要求</label>
+=======
+      <section class="panel main-talk glass-panel glass-panel--center">
+        <div class="panel-hd glass-hd"
+          ><span>正式谈判对话区</span><span class="pill purple">{{ mainStatus }}</span></div
+        >
+        <div class="stage-body">
+          <div class="scene-strip">
+            <div
+              v-for="(scene, index) in scenes"
+              :key="scene"
+              class="scene"
+              :class="sceneStatus(index)"
+            >
+              {{ index + 1 }} {{ scene }}
+            </div>
+          </div>
+          <div ref="talkBoard" class="talk-board">
+            <div class="lane-title">
+              <div class="buyer-head"><span class="head-dot">甲</span>甲方正式发言</div>
+              <div class="vendor-head"
+                ><span class="head-dot">乙</span>乙方正式发言（用户手动）</div
+              >
+            </div>
+            <div v-if="!dialogueRounds.length" class="empty-talk">
+              请选择项目和甲方对抗 Agent，点击“甲方继续发难”开始真实压力测试。
+            </div>
+            <div
+              v-for="item in dialogueRounds"
+              :key="item.round"
+              class="dialog-row"
+              :class="{ 'current-row': item.round === currentRound }"
+            >
+              <div class="round-tag">第 {{ item.round }} 轮</div>
+              <div class="slot">
+                <div class="official-card buyer">
+                  <div class="card-top">
+                    <div class="identity"
+                      ><span class="id-badge buyer">甲</span>甲方代表 · 汇总发言</div
+                    >
+                    <span class="time">{{ item.scenario.tags.join(' / ') }}</span>
+                  </div>
+                  <p>{{ item.scenario.buyer }}</p>
+                  <div class="tags"
+                    ><span v-for="tag in item.scenario.tags" :key="tag" class="tag-mini red">{{
+                      tag
+                    }}</span></div
+                  >
+                </div>
+              </div>
+              <div class="slot">
+                <div v-if="item.vendorReply" class="official-card vendor">
+                  <div class="card-top">
+                    <div class="identity"
+                      ><span class="id-badge vendor">乙</span>乙方正式回应 · 用户手动发言</div
+                    >
+                    <span class="time">已发出</span>
+                  </div>
+                  <p>{{ item.vendorReply }}</p>
+                  <div class="tags"
+                    ><span
+                      v-for="tag in ['用户确认', '正式回应', '进入记录']"
+                      :key="tag"
+                      class="tag-mini blue"
+                      >{{ tag }}</span
+                    ></div
+                  >
+                </div>
+                <div v-else class="official-card empty">等待乙方选择话术并手动发言</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel right-options">
+        <div class="panel-hd"
+          ><span>乙方 Agent 话术库</span
+          ><span class="pill green">{{ isRunning ? '实时运行' : '候选话术' }}</span></div
+        >
+        <div class="panel-bd">
+          <div class="option-intro">
+            <h3>Agent 只提供建议，不自动替乙方发言</h3>
+            <p>甲方压力来自真实运行链路；你需要选择、编辑并点击“作为乙方发言”。</p>
+          </div>
+          <button
+            v-for="(option, index) in currentScenario.options"
+            :key="option.title"
+            type="button"
+            class="option-card"
+            :class="{ selected: selectedOption === index }"
+            @click="selectOption(option, index)"
+          >
+            <span class="option-head"
+              ><strong>{{ option.title }}</strong
+              ><span class="pill" :class="riskClass(option.risk)">{{ option.risk }}</span></span
+            >
+            <span class="option-copy">{{ option.text }}</span>
+            <span class="option-meta"
+              ><span v-for="meta in option.meta" :key="meta" class="meta-pill">{{
+                meta
+              }}</span></span
+            >
+          </button>
+          <div class="agent-advice">
+            <h4>多角度提醒</h4>
+            <ul
+              ><li v-for="tip in currentScenario.tips" :key="tip">{{ tip }}</li></ul
+            >
+              <div class="script-row-head">
+                <strong>{{ option.title }}</strong>
+                <span class="pill" :class="riskClass(option.risk)">{{ option.risk }}</span>
+              </div>
+              <p class="script-row-text">{{ option.text }}</p>
+              <div class="script-row-meta">
+                <span v-for="meta in option.meta" :key="meta" class="meta-pill">{{ meta }}</span>
+              </div>
+            </li>
+          </ul>
+          <div class="tips-glass">
+            <div class="tips-label">多角度提醒</div>
+            <ul>
+              <li v-for="tip in currentScenario.tips" :key="tip">{{ tip }}</li>
+            </ul>
+          </div>
+          <div class="runtime-trace">
+            <h4>Agent Trace</h4>
+            <div v-if="tokenBlockList.length" class="token-blocks">
+              <div v-for="block in tokenBlockList" :key="block.key" class="token-block">
+                <strong>{{ block.title }}</strong>
+                <p>{{ block.content }}</p>
+              </div>
+            </div>
+            <div v-if="traceItems.length" class="trace-list">
+              <div
+                v-for="event in traceItems"
+                :key="`${event.sequence}-${event.type}`"
+                class="trace-item"
+              >
+                <span>{{ traceTitle(event) }}</span>
+                <em>{{ event.content || event.message || event.pressure_level || '' }}</em>
+              </div>
+            </div>
+            <div v-else class="trace-empty">暂无运行事件</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel operator glass-panel glass-panel--bottom">
+        <div class="panel-hd glass-hd"
+          ><span>乙方操作者发言台</span><span class="pill">你代表乙方发言</span></div
+        >
+        <div class="operator-body">
+          <div class="draft-area">
+            <label for="replyDraft">当前选择的话术草稿，可手动编辑</label>
+            <textarea id="replyDraft" v-model="replyDraft"></textarea>
+          </div>
+          <div class="intervene-area">
+            <label for="intervention">你的干预要求，会用于改写候选话术</label>
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
             <textarea
               v-model="userInstruction"
               placeholder="例如：甲方是战略客户，语气柔和；但报价不能低于 120 万，90 天只承诺 MVP。"
@@ -1101,9 +1298,15 @@ onMounted(loadWorkbenchData)
             <div class="button-row">
               <button
                 type="button"
+<<<<<<< HEAD
                 class="primary"
                 :disabled="!canStartVendor"
                 @click="runVendorAnalysis(false)"
+=======
+                class="btn btn-chip"
+                @click="applyQuickIntervention(item.value)"
+                >{{ item.label }}</button
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
               >
                 {{ phase === 'vendor_analyzing' ? '乙方分析中...' : '开始乙方分析' }}
               </button>
@@ -1182,6 +1385,7 @@ onMounted(loadWorkbenchData)
 
 <style scoped lang="less">
 .workbench-page {
+<<<<<<< HEAD
   --bg: #f4f7fb;
   --card: #fff;
   --line: #dfe7f2;
@@ -1204,13 +1408,114 @@ onMounted(loadWorkbenchData)
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
+=======
+  --bg-deep: #0a0b14;
+  --bg-mid: #111322;
+  --bg-surface: #161827;
+  --neon: #bf5eff;
+  --neon-dim: rgba(191, 94, 255, 0.15);
+  --neon-border: rgba(191, 94, 255, 0.45);
+  --neon-glow: rgba(191, 94, 255, 0.35);
+  --glass: rgba(18, 12, 32, 0.65);
+  --glass-border: rgba(191, 94, 255, 0.28);
+  --glass-edge: rgba(255, 255, 255, 0.12);
+  --text: #f0f0f5;
+  --muted: rgba(255, 255, 255, 0.48);
+  --accent: #a855f7;
+  --accent-light: #d8b4fe;
+  --accent-vivid: #7c3aed;
+  --accent-dim: rgba(168, 85, 247, 0.18);
+  --gold: #f5c518;
+  --gold-bright: #fde047;
+  --gold-dim: rgba(245, 197, 24, 0.14);
+  --gold-line: rgba(245, 197, 24, 0.5);
+  --cyan: #22d3ee;
+  --cyan-dim: rgba(34, 211, 238, 0.2);
+  --orange: #fb923c;
+  --green: #4ade80;
+  --pink: #f472b6;
+  --purple: #c084fc;
+  --purple-soft: rgba(192, 132, 252, 0.14);
+  --vendor: #c084fc;
+  --vendor-soft: rgba(168, 85, 247, 0.12);
+  --vendor-line: rgba(192, 132, 252, 0.35);
+  --warn: var(--gold-bright);
+  --warn-soft: var(--gold-dim);
+  position: relative;
+  min-width: 1160px;
+  height: calc(100vh - 86px);
+  min-height: 860px;
+  overflow: auto;
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
   color: var(--text);
-  letter-spacing: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 0%, rgba(124, 58, 237, 0.12), transparent 55%),
+    linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-mid) 50%, var(--bg-surface) 100%);
+}
+.bg-circuit {
+  display: none;
+}
+.bg-vortex {
+  position: fixed;
+  width: 600px;
+  height: 600px;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.08;
+  background: radial-gradient(circle, rgba(191, 94, 255, 0.3) 0%, transparent 70%);
+  filter: blur(60px);
+}
+.star-dust {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.35;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.lens-flare {
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(1px);
+}
+.lens-flare--h {
+  display: none;
+}
+.lens-flare--v {
+  display: none;
+}
+.ambient {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(100px);
+  pointer-events: none;
+  z-index: 0;
+}
+.ambient-a {
+  width: 400px;
+  height: 400px;
+  top: -80px;
+  left: 20%;
+  background: rgba(124, 58, 237, 0.1);
+}
+.ambient-b {
+  width: 320px;
+  height: 320px;
+  bottom: -40px;
+  right: 15%;
+  background: rgba(191, 94, 255, 0.06);
+  animation-delay: -4s;
 }
 
 * {
   box-sizing: border-box;
 }
+<<<<<<< HEAD
 
 button {
   height: 30px;
@@ -1253,6 +1558,178 @@ button.danger {
   justify-content: space-between;
   gap: 12px;
   padding: 7px 12px;
+=======
+.workbench-header {
+  position: relative;
+  z-index: 2;
+  height: 68px;
+  background: rgba(14, 12, 28, 0.75);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  border-bottom: 1px solid var(--neon-border);
+  box-shadow: 0 0 20px rgba(191, 94, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 22px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 430px;
+}
+.logo {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 14px;
+  background: var(--accent-vivid);
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 16px var(--neon-glow);
+}
+.brand-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fafafa;
+}
+.brand-sub {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.top-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+}
+.pill.red {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+}
+.pill.warn {
+  border-color: var(--gold-line);
+  background: var(--gold-dim);
+  color: var(--gold-bright);
+}
+.pill.green {
+  border-color: rgba(157, 80, 187, 0.35);
+  background: var(--purple-soft);
+  color: var(--purple);
+}
+.pill.purple {
+  border-color: var(--neon-border);
+  background: var(--neon-dim);
+  color: var(--accent-light);
+}
+.btn {
+  position: relative;
+  padding: 8px 18px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 999px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+  &:active {
+    transform: scale(0.98);
+  }
+}
+.btn-ghost {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.8);
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+  transform: none;
+  box-shadow: none;
+}
+.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  background: rgba(124, 58, 237, 0.5);
+  box-shadow: 0 0 18px var(--neon-glow);
+  &:hover {
+    background: rgba(124, 58, 237, 0.65);
+    box-shadow: 0 0 24px rgba(191, 94, 255, 0.5);
+    transform: translateY(-1px);
+  }
+}
+.btn-pulse {
+  border: none;
+  color: #1a1025;
+  background: var(--gold);
+  font-weight: 700;
+  box-shadow: 0 0 20px rgba(245, 197, 24, 0.35);
+  &:hover {
+    background: var(--gold-bright);
+    box-shadow: 0 0 28px rgba(245, 197, 24, 0.5);
+    transform: translateY(-1px);
+  }
+}
+.btn-link {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  &:hover {
+    color: var(--accent-light);
+  }
+}
+.btn-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.25);
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+.btn-block {
+  width: 100%;
+}
+.runtime-config {
+  height: 104px;
+  display: grid;
+  grid-template-columns: minmax(220px, 1.1fr) repeat(3, minmax(190px, 1fr)) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 12px;
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
   border-bottom: 1px solid var(--line);
   background: #fff;
 }
@@ -1437,6 +1914,7 @@ h1 {
   flex: 1;
   min-height: 0;
   display: grid;
+<<<<<<< HEAD
   grid-template-columns: 280px minmax(480px, 1fr) 380px;
   grid-template-rows: minmax(0, 1fr) 210px;
   gap: 8px;
@@ -1454,16 +1932,95 @@ h1 {
 
 .panel-head {
   height: 40px;
+=======
+  grid-template-columns: 260px minmax(620px, 1fr) 340px;
+  grid-template-rows: minmax(430px, 1fr) 222px;
+  gap: 16px;
+  padding: 16px;
+}
+.glass-panel {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--neon-border);
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow:
+    0 0 24px rgba(191, 94, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.glass-panel--left {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  .glass-hd {
+    color: rgba(255, 255, 255, 0.9);
+  }
+}
+.glass-panel--center {
+  border-color: var(--neon-border);
+  box-shadow:
+    0 0 32px rgba(191, 94, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  .glass-hd {
+    color: var(--accent-light);
+  }
+}
+.glass-panel--right {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  .glass-hd {
+    color: rgba(255, 255, 255, 0.88);
+  }
+}
+.glass-panel--bottom {
+  border-color: var(--neon-border);
+  .glass-hd {
+    color: #fff;
+  }
+}
+.glass-hd {
+  position: relative;
+  z-index: 1;
+  height: 50px;
+  padding: 0 18px;
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+<<<<<<< HEAD
   border-bottom: 1px solid var(--line);
   padding: 0 10px;
 }
 
 .panel-head strong {
   font-size: 14px;
+=======
+  border-bottom: 1px solid rgba(191, 94, 255, 0.15);
+  background: rgba(255, 255, 255, 0.03);
+  font-weight: 700;
+  font-size: 14px;
+}
+.panel-bd {
+  position: relative;
+  z-index: 1;
+  height: calc(100% - 50px);
+  overflow: auto;
+  padding: 14px;
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgba(157, 80, 187, 0.35);
+    border-radius: 4px;
+  }
+}
+.left-think .panel-bd::-webkit-scrollbar-thumb,
+.right-options .panel-bd::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
 }
 
 .panel-head span {
@@ -1495,6 +2052,7 @@ h1 {
   grid-column: 3;
   grid-row: 2;
 }
+<<<<<<< HEAD
 
 .conversation-list,
 .agent-list,
@@ -1502,6 +2060,237 @@ h1 {
   height: calc(100% - 40px);
   overflow: auto;
   padding: 10px;
+=======
+.assessment-box h3 {
+  margin: 0 0 10px;
+  color: var(--blue);
+  font-size: 14px;
+}
+.assessment-row {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid #e5ecff;
+  font-size: 12px;
+}
+.assessment-row strong {
+  color: #2459d6;
+}
+.assessment-row span {
+  color: var(--muted);
+  line-height: 1.45;
+  word-break: break-word;
+}
+.thought-summary {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--red-line);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fff7f7, #fff);
+}
+.intent-label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+.intent-glass p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.angle-stack {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.angle-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background 0.3s ease, padding 0.3s ease;
+  &:last-child {
+    border-bottom: none;
+  }
+  &.active {
+    padding-left: 10px;
+    margin-left: -10px;
+    margin-right: -10px;
+    padding-right: 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    .angle-mark {
+      color: #0a0b14;
+      font-weight: 800;
+    }
+  }
+  &:nth-child(1) {
+    .weight-track span {
+      background: var(--cyan);
+      box-shadow: 0 0 8px rgba(34, 211, 238, 0.4);
+    }
+    .weight-val {
+      color: var(--cyan);
+    }
+    &.active .angle-mark {
+      background: var(--cyan);
+    }
+  }
+  &:nth-child(2) {
+    .weight-track span {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--neon-glow);
+    }
+    .weight-val {
+      color: var(--accent-light);
+    }
+    &.active .angle-mark {
+      background: var(--accent);
+      color: #fff;
+    }
+  }
+  &:nth-child(3) {
+    .weight-track span {
+      background: var(--gold);
+      box-shadow: 0 0 8px rgba(245, 197, 24, 0.35);
+    }
+    .weight-val {
+      color: var(--gold-bright);
+    }
+    &.active .angle-mark {
+      background: var(--gold);
+      color: #1a1025;
+    }
+  }
+  &:nth-child(4) {
+    .weight-track span {
+      background: var(--orange);
+      box-shadow: 0 0 8px rgba(251, 146, 60, 0.35);
+    }
+    .weight-val {
+      color: var(--orange);
+    }
+    &.active .angle-mark {
+      background: var(--orange);
+      color: #1a1025;
+    }
+  }
+  &:nth-child(5) {
+    .weight-track span {
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.35);
+    }
+    .weight-val {
+      color: var(--green);
+    }
+    &.active .angle-mark {
+      background: var(--green);
+      color: #0a0b14;
+    }
+  }
+}
+.angle-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.angle-title {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.angle-content p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.weight-track {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.5s ease;
+  }
+}
+.weight-val {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 32px;
+  min-width: 28px;
+  text-align: right;
+}
+.stage-body {
+  position: relative;
+  z-index: 1;
+  height: calc(100% - 50px);
+  display: grid;
+  grid-template-rows: 58px 1fr;
+  min-height: 0;
+}
+.scene-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+.scene {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, color 0.25s ease;
+}
+.scene.on {
+  background: rgba(124, 58, 237, 0.15);
+  border: 2px solid var(--neon);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 20px var(--neon-glow);
+}
+.scene.done {
+  background: rgba(245, 197, 24, 0.1);
+  border-color: var(--gold-line);
+  color: var(--gold-bright);
+}
+.talk-board {
+  height: 100%;
+  overflow: auto;
+  padding: 16px 18px 20px;
+  background: rgba(255, 255, 255, 0.02);
+  &::-webkit-scrollbar {
+    width: 5px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgba(157, 80, 187, 0.45);
+    border-radius: 4px;
+  }
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
 }
 
 .buyer-work-body {
@@ -1523,9 +2312,143 @@ h1 {
 .buyer-work-item label {
   display: block;
   color: var(--muted);
+<<<<<<< HEAD
+=======
+  font-size: 13px;
+  font-weight: 700;
+}
+.lane-title {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+  > div {
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+}
+.buyer-head {
+  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+.vendor-head {
+  color: var(--accent-light);
+  border: 1px solid var(--neon-border);
+  background: var(--neon-dim);
+}
+.head-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.15) inset;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.dialog-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 16px;
+  animation: row-in 0.35s ease;
+  &::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: -16px;
+    width: 1px;
+    transform: translateX(-50%);
+    background: rgba(191, 94, 255, 0.3);
+  }
+  &.current-row::after {
+    content: '';
+    position: absolute;
+    inset: -4px -2px;
+    border-radius: 16px;
+    border: 1px solid var(--neon-border);
+    box-shadow: 0 0 24px var(--neon-glow);
+    pointer-events: none;
+  }
+}
+.round-tag {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #1a1025;
+  border: 1px solid var(--gold);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 0 12px rgba(245, 197, 24, 0.3);
+}
+.slot {
+  position: relative;
+  z-index: 1;
+  min-height: 120px;
+}
+.official-card {
+  min-height: 120px;
+  padding: 14px 15px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.2s ease;
+  &:hover {
+    transform: translateY(-2px);
+  }
+}
+.official-card.buyer {
+  background: #f5f5f7;
+  border: 2px solid var(--neon);
+  box-shadow: 0 0 20px var(--neon-glow);
+  .identity,
+  .time {
+    color: #1a1025;
+  }
+  p {
+    color: #1a1025;
+  }
+  .tag-mini.red {
+    border-color: rgba(26, 16, 37, 0.12);
+    color: #4a4458;
+    background: rgba(26, 16, 37, 0.06);
+  }
+}
+.official-card.vendor {
+  border: 1px solid var(--neon-border);
+  background: rgba(14, 12, 28, 0.6);
+}
+.official-card.empty {
+  border: 2px dashed rgba(191, 94, 255, 0.35);
+  background: rgba(14, 12, 28, 0.4);
+  color: var(--muted);
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
   font-size: 12px;
   font-weight: 800;
 }
+<<<<<<< HEAD
 
 .buyer-demand-card p {
   margin: 8px 0 0;
@@ -1564,10 +2487,17 @@ h1 {
 }
 
 .buyer-angle-head {
+=======
+.card-top {
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+<<<<<<< HEAD
+=======
+  margin-bottom: 8px;
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
 }
 
 .buyer-angle-head strong {
@@ -1638,6 +2568,7 @@ h1 {
   gap: 9px;
   margin-bottom: 8px;
 }
+<<<<<<< HEAD
 
 .message-meta .avatar {
   width: 30px;
@@ -1660,6 +2591,25 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 2px;
+=======
+.id-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  &.buyer {
+    background: #1a1025;
+    color: #fff;
+  }
+  &.vendor {
+    background: var(--accent-vivid);
+  }
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
 }
 
 .message-meta em {
@@ -1674,9 +2624,14 @@ h1 {
   margin: 0;
   color: #344054;
   font-size: 13px;
+<<<<<<< HEAD
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
+=======
+  line-height: 1.62;
+  color: rgba(255, 255, 255, 0.92);
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
 }
 
 .tags {
@@ -1685,15 +2640,26 @@ h1 {
   gap: 6px;
   margin-top: 10px;
 }
+<<<<<<< HEAD
 
 .tags span {
   border-radius: 999px;
   background: #f1f5f9;
   color: #475467;
   padding: 4px 8px;
+=======
+.tag-mini,
+.meta-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
 }
+<<<<<<< HEAD
 
 .decision-card,
 .agent-card {
@@ -1735,11 +2701,66 @@ h1 {
 .decision-title,
 .agent-card-head {
   flex: 0 0 auto;
+=======
+.tag-mini.red {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.06);
+}
+.tag-mini.blue {
+  border-color: rgba(157, 80, 187, 0.35);
+  color: var(--accent-light);
+  background: var(--accent-dim);
+}
+.tips-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  margin-bottom: 8px;
+}
+.side-tip {
+  margin: 0 0 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.script-stack {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.script-row {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+  &:last-child {
+    border-bottom: none;
+  }
+  &:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  &.selected {
+    padding-left: 12px;
+    margin-left: -12px;
+    margin-right: -12px;
+    padding-right: 12px;
+    border-radius: 14px;
+    background: var(--neon-dim);
+    border-left: 2px solid var(--neon);
+    box-shadow: 0 0 16px var(--neon-glow);
+  }
+}
+.script-row-head {
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
+<<<<<<< HEAD
 }
 
 .decision-title span,
@@ -1762,8 +2783,173 @@ h1 {
   padding-left: 18px;
   color: #344054;
   font-size: 12px;
-  line-height: 1.75;
+=======
+  strong {
+    font-size: 13px;
+    font-weight: 700;
+  }
 }
+.script-row-text {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.script-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tips-glass {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.tips-glass ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.runtime-trace {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #dfe7f5;
+  border-radius: 8px;
+  background: #fbfcff;
+}
+.runtime-trace h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.token-block {
+  margin-bottom: 8px;
+  padding: 9px;
+  border: 1px solid var(--blue-line);
+  border-radius: 8px;
+  background: #fff;
+}
+.token-block strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--blue);
+  font-size: 12px;
+}
+.token-block p {
+  max-height: 90px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.trace-list {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+}
+.trace-item {
+  display: grid;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid #edf0f5;
+  border-radius: 8px;
+  background: #fff;
+}
+.trace-item span {
+  font-size: 12px;
+  font-weight: 800;
+}
+.trace-item em,
+.trace-empty {
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.45;
+}
+.operator-body {
+  position: relative;
+  z-index: 1;
+  height: calc(100% - 50px);
+  display: grid;
+  grid-template-columns: minmax(390px, 1.15fr) minmax(320px, 0.85fr) 160px;
+}
+.draft-area,
+.intervene-area,
+.action-area {
+  padding: 14px;
+}
+.draft-area,
+.intervene-area {
+  border-right: 1px solid var(--glass-border);
+}
+.action-area {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  button {
+    width: 100%;
+  }
+}
+.operator label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.operator textarea {
+  width: 100%;
+  resize: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 12px 14px;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 0.25s;
+  &::placeholder {
+    color: var(--muted);
+  }
+  &:focus {
+    border-color: var(--neon-border);
+    box-shadow: 0 0 12px var(--neon-glow);
+  }
+}
+#replyDraft {
+  height: 118px;
+}
+#intervention {
+  height: 70px;
+}
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.report-copy {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
+  line-height: 1.75;
+  p {
+    margin: 0 0 12px;
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+<<<<<<< HEAD
 
 .agent-card.vendor {
   border-left: 4px solid var(--blue);
@@ -1863,5 +3049,137 @@ textarea:focus {
 .report-copy p {
   margin: 0 0 12px;
   white-space: pre-wrap;
+=======
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes breathe-veil {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+@keyframes breathe-orb {
+  from {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: translate(15px, 10px) scale(1.08);
+    opacity: 1;
+  }
+}
+@keyframes breathe-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.3) inset,
+      0 4px 20px rgba(157, 80, 187, 0.4),
+      0 0 24px rgba(157, 80, 187, 0.2);
+  }
+  50% {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.35) inset,
+      0 6px 28px rgba(157, 80, 187, 0.55),
+      0 0 36px rgba(157, 80, 187, 0.3);
+  }
+}
+@keyframes breathe-scene {
+  0%,
+  100% {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.12) inset,
+      0 0 14px rgba(157, 80, 187, 0.25);
+  }
+  50% {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.15) inset,
+      0 0 22px rgba(192, 132, 252, 0.35);
+  }
+}
+@keyframes breathe-ring {
+  0%,
+  100% {
+    opacity: 0.5;
+    border-color: rgba(192, 132, 252, 0.25);
+    box-shadow: 0 0 18px rgba(157, 80, 187, 0.1);
+  }
+  50% {
+    opacity: 0.9;
+    border-color: rgba(192, 132, 252, 0.5);
+    box-shadow: 0 0 30px rgba(157, 80, 187, 0.2);
+  }
+}
+@keyframes breathe-empty {
+  0%,
+  100% {
+    background: rgba(157, 80, 187, 0.05);
+  }
+  50% {
+    background: rgba(157, 80, 187, 0.1);
+  }
+}
+@keyframes vortex-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+@keyframes star-twinkle {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.65;
+  }
+}
+@keyframes flare-pulse {
+  from {
+    opacity: 0.25;
+    transform: scaleX(0.95);
+  }
+  to {
+    opacity: 0.55;
+    transform: scaleX(1.02);
+  }
+}
+@media (max-width: 1500px) {
+  .runtime-config {
+    height: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .workbench-grid {
+    height: calc(100% - 246px);
+    grid-template-columns: 230px minmax(560px, 1fr) 310px;
+  }
+  .brand-sub {
+    max-width: 620px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .operator-body {
+    grid-template-columns: minmax(340px, 1fr) minmax(290px, 0.8fr) 150px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+>>>>>>> c86c46c7d72c8f0993f72f5e6bdfe031ab169630
 }
 </style>
