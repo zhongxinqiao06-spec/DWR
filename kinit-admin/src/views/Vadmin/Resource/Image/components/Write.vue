@@ -132,8 +132,8 @@ const beforeImageUpload: UploadProps['beforeUpload'] = (rawFile) => {
 
 // 上传成功的钩子函数
 const handleUploadSuccess: UploadProps['onSuccess'] = (
-  response: any,
-  uploadFile: UploadFile,
+  _response: any,
+  _uploadFile: UploadFile,
   uploadFiles: UploadFiles
 ) => {
   fileList.value = uploadFiles

@@ -216,7 +216,7 @@ interface SpanMethodProps {
 }
 
 // 表格合并单元格
-const arraySpanMethod = ({ row, column, rowIndex, columnIndex }: SpanMethodProps) => {
+const arraySpanMethod = ({ rowIndex, columnIndex }: SpanMethodProps) => {
   if (rowIndex === 1 && columnIndex >= 1 && columnIndex <= 6) {
     return {
       rowspan: 1,
@@ -263,7 +263,7 @@ const cronToField = () => {
 const validate = () => {
   const cronExpression = tableData.value[1].seconds // 获取 Cron 表达式
   const fields = cronExpression.split(' ')
-  const [seconds, minutes, hour, day, month, week, year] = fields
+  const [seconds, minutes, hour, day, month, week] = fields
   let useYears = true
 
   if (fields.length === 6) {

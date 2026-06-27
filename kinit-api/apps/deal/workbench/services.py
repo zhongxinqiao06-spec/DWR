@@ -1,9 +1,10 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import false, func, select
+from sqlalchemy import delete, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.deal.agent_runtime import DealAgentRuntime
@@ -24,7 +25,9 @@ class DealWorkbenchService(DealCrudService):
         return project
 
     async def _project_payload(self, project_id: int) -> dict[str, Any]:
-        return self.serialize(await self._get_project(project_id))
+        project = await self._get_project(project_id)
+        await self.db.refresh(project)
+        return self.serialize(project)
 
     async def _set_project_stage(self, project_id: int, stage: str) -> None:
         project = await self._get_project(project_id)
@@ -217,7 +220,104 @@ class DealWorkbenchService(DealCrudService):
 
     async def summary(self, project_id: int) -> dict[str, Any]:
         project = await self._project_payload(project_id)
-        tables = {
+        tables = self._snapshot_tables()
+        data: dict[str, Any] = {"project": project}
+        for key, model in tables.items():
+            sql = select(model).where(model.is_delete == false())
+            if hasattr(model, "project_id"):
+                sql = sql.where(model.project_id == project_id)
+            rows = (await self.db.scalars(sql.order_by(model.id.desc()).limit(30))).all()
+            data[key] = [self.serialize(item) for item in rows]
+        return data
+
+    async def list_archives(self, project_id: int) -> list[dict[str, Any]]:
+        await self._project_payload(project_id)
+        rows = (
+            await self.db.scalars(
+                select(models.DealWorkbenchArchive)
+                .where(
+                    models.DealWorkbenchArchive.project_id == project_id,
+                    models.DealWorkbenchArchive.is_delete == false(),
+                )
+                .order_by(models.DealWorkbenchArchive.id.desc())
+            )
+        ).all()
+        archives = []
+        for row in rows:
+            data = self.serialize(row)
+            data.pop("snapshot_json", None)
+            archives.append(data)
+        return archives
+
+    async def save_archive(
+        self,
+        project_id: int,
+        payload: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        project = await self._get_project(project_id)
+        snapshot = await self._build_archive_snapshot(project_id)
+        row_counts = {
+            key: len(value)
+            for key, value in snapshot.items()
+            if isinstance(value, list)
+        }
+        archive_name = (
+            payload.get("archive_name")
+            or payload.get("name")
+            or f"{project.project_name} 存档 {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+        )
+        archive = models.DealWorkbenchArchive(
+            project_id=project_id,
+            archive_name=archive_name,
+            archive_desc=payload.get("archive_desc") or payload.get("description"),
+            project_stage=project.project_stage,
+            snapshot_json=snapshot,
+            row_counts_json=row_counts,
+            archive_status="saved",
+            creator_id=user_id,
+            modifier_id=user_id,
+        )
+        self.db.add(archive)
+        return await self._serialize_fresh(archive)
+
+    async def load_archive(
+        self,
+        project_id: int,
+        archive_id: int,
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        await self._project_payload(project_id)
+        archive = await self.db.get(models.DealWorkbenchArchive, archive_id)
+        if archive is None or archive.is_delete or archive.project_id != project_id:
+            raise ValueError("存档不存在")
+        snapshot = archive.snapshot_json or {}
+        await self._clear_workbench_state(project_id, include_baseline=True)
+        await self._restore_archive_snapshot(project_id, snapshot, user_id)
+        project = await self._get_project(project_id)
+        project.project_stage = (
+            (snapshot.get("project") or {}).get("project_stage")
+            or archive.project_stage
+            or "negotiating"
+        )
+        project.modifier_id = user_id
+        await self.db.flush()
+        return {
+            "archive": self._archive_public_payload(archive),
+            "summary": await self.summary(project_id),
+        }
+
+    async def reset_negotiation(self, project_id: int, user_id: int | None = None) -> dict[str, Any]:
+        project = await self._get_project(project_id)
+        await self._clear_workbench_state(project_id, include_baseline=False)
+        project.project_stage = "draft"
+        project.modifier_id = user_id
+        await self.db.flush()
+        return await self.summary(project_id)
+
+    @staticmethod
+    def _snapshot_tables() -> dict[str, type[Any]]:
+        return {
             "baseline": models.DealSolutionBaseline,
             "assessments": models.DealVendorInitialAssessment,
             "pressureTests": models.DealBuyerPressureTest,
@@ -230,13 +330,104 @@ class DealWorkbenchService(DealCrudService):
             "ragRuns": models.DealRagRun,
             "traces": models.DealAgentTraceIndex,
         }
-        data: dict[str, Any] = {"project": project}
-        for key, model in tables.items():
+
+    async def _build_archive_snapshot(self, project_id: int) -> dict[str, Any]:
+        snapshot: dict[str, Any] = {"project": await self._project_payload(project_id)}
+        for key, model in self._snapshot_tables().items():
             sql = select(model).where(model.is_delete == false())
             if hasattr(model, "project_id"):
                 sql = sql.where(model.project_id == project_id)
-            rows = (await self.db.scalars(sql.order_by(model.id.desc()).limit(30))).all()
-            data[key] = [self.serialize(item) for item in rows]
+            rows = (await self.db.scalars(sql.order_by(model.id.asc()))).all()
+            snapshot[key] = [self.serialize(row) for row in rows]
+        return snapshot
+
+    async def _clear_workbench_state(self, project_id: int, include_baseline: bool) -> None:
+        ordered_models = [
+            models.DealAgentRunEvent,
+            models.DealRagRun,
+            models.DealAgentTraceIndex,
+            models.DealVendorInitialAssessment,
+            models.DealBuyerPressureTest,
+            models.DealUserIntervention,
+            models.DealConfrontationRound,
+            models.DealFinalCommunicationScript,
+            models.DealIntakeDecisionReport,
+            models.DealAgentRunTask,
+        ]
+        if include_baseline:
+            ordered_models.append(models.DealSolutionBaseline)
+        for model in ordered_models:
+            await self.db.execute(delete(model).where(model.project_id == project_id))
+        await self.db.flush()
+
+    async def _restore_archive_snapshot(
+        self,
+        project_id: int,
+        snapshot: dict[str, Any],
+        user_id: int | None,
+    ) -> None:
+        restore_order = [
+            "baseline",
+            "tasks",
+            "events",
+            "ragRuns",
+            "assessments",
+            "pressureTests",
+            "interventions",
+            "rounds",
+            "finalScripts",
+            "decisionReports",
+            "traces",
+        ]
+        table_map = self._snapshot_tables()
+        for key in restore_order:
+            model = table_map[key]
+            for row in snapshot.get(key) or []:
+                data = self._restore_payload(model, row, project_id, user_id)
+                self.db.add(model(**data))
+        await self.db.flush()
+
+    def _restore_payload(
+        self,
+        model: type[Any],
+        row: dict[str, Any],
+        project_id: int,
+        user_id: int | None,
+    ) -> dict[str, Any]:
+        columns = self.columns(model)
+        payload = {
+            key: self._restore_value(key, value)
+            for key, value in row.items()
+            if key in columns
+        }
+        if "project_id" in columns:
+            payload["project_id"] = project_id
+        if user_id and "modifier_id" in columns:
+            payload["modifier_id"] = user_id
+        return payload
+
+    @staticmethod
+    def _restore_value(key: str, value: Any) -> Any:
+        if value is None:
+            return None
+        date_keys = {
+            "create_datetime",
+            "update_datetime",
+            "delete_datetime",
+            "started_at",
+            "finished_at",
+            "happened_at",
+        }
+        if key in date_keys and isinstance(value, str):
+            try:
+                return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                return value
+        return value
+
+    def _archive_public_payload(self, archive: models.DealWorkbenchArchive) -> dict[str, Any]:
+        data = self.serialize(archive)
+        data.pop("snapshot_json", None)
         return data
 
     async def _trace(

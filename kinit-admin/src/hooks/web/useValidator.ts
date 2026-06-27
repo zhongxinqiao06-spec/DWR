@@ -54,7 +54,7 @@ export const useValidator = () => {
     }
   }
 
-  const isEmail = (rule: any, val: any, callback: Callback) => {
+  const isEmail = (_rule: any, val: any, callback: Callback) => {
     if (isEmpty(val) || isNullOrUnDef(val)) {
       callback()
     }
@@ -66,7 +66,7 @@ export const useValidator = () => {
     }
   }
 
-  const isTelephone = (rule: any, val: any, callback: Callback) => {
+  const isTelephone = (_rule: any, val: any, callback: Callback) => {
     if (isEmpty(val) || isNullOrUnDef(val)) {
       callback()
     }
@@ -78,7 +78,7 @@ export const useValidator = () => {
     }
   }
 
-  const isAmount = (rule: any, val: any, callback: Callback) => {
+  const isAmount = (_rule: any, val: any, callback: Callback) => {
     if (isEmpty(val) || isNullOrUnDef(val)) {
       callback()
     }

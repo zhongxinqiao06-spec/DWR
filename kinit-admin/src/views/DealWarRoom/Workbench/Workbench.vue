@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ElDialog, ElMessage, ElOption, ElSelect } from 'element-plus'
+import { ElDialog, ElMessage, ElMessageBox, ElOption, ElSelect } from 'element-plus'
 import {
   addInterventionApi,
   addRoundApi,
   dealWorkbenchApi,
   DealRuntimeEvent,
   getWorkbenchSummaryApi,
+  listWorkbenchArchivesApi,
+  loadWorkbenchArchiveApi,
+  resetWorkbenchNegotiationApi,
+  saveWorkbenchArchiveApi,
   streamWorkbenchRunApi
 } from '@/api/deal/workbench'
 import { getDealWorkflowOptionsApi } from '@/api/deal/agentConfig'
@@ -70,12 +74,16 @@ const phase = ref<WorkbenchPhase>('ready')
 const runningType = ref<RuntimeType | ''>('')
 const loading = ref(false)
 const reportVisible = ref(false)
+const archiveVisible = ref(false)
+const archiveLoading = ref(false)
 const talkBoard = ref<HTMLElement>()
+const buyerWorkBoard = ref<HTMLElement>()
 const agentStreamBoard = ref<HTMLElement>()
 
 const projects = ref<any[]>([])
 const workflowOptions = ref<Record<string, any>>({})
 const summary = ref<Record<string, any>>({})
+const archives = ref<any[]>([])
 const selectedProjectId = ref<number>()
 const selectedVendorAgentIds = ref<number[]>([])
 const selectedBuyerAgentIds = ref<number[]>([])
@@ -90,6 +98,8 @@ const reportOutput = ref<Record<string, any>>()
 const userInstruction = ref('')
 const replyDraft = ref('')
 const finalReason = ref('')
+const archiveName = ref('')
+const archiveDesc = ref('')
 
 const currentProject = computed(() =>
   projects.value.find((item) => item.id === selectedProjectId.value)
@@ -108,6 +118,15 @@ const conversationMessages = computed(() => {
 })
 const traceItems = computed(() => runtimeEvents.value.slice(-80).reverse())
 const agentPanelList = computed(() => Object.values(agentPanels.value))
+const buyerMessageList = computed(() =>
+  conversationMessages.value.filter((item) => item.camp === 'buyer')
+)
+const buyerAgentPanelList = computed(() =>
+  agentPanelList.value.filter((item) => item.camp === 'buyer')
+)
+const vendorAgentPanelList = computed(() =>
+  agentPanelList.value.filter((item) => item.camp === 'vendor')
+)
 const primaryVendorAgent = computed(() => vendorAgents.value.find((item) => item.is_primary === 1))
 const primaryBuyerAgent = computed(() => buyerAgents.value.find((item) => item.is_primary === 1))
 const canStartVendor = computed(
@@ -397,6 +416,118 @@ const ensureProject = () => {
   return true
 }
 
+const resetLocalRuntimeState = () => {
+  runtimeEvents.value = []
+  agentPanels.value = {}
+  vendorPlan.value = undefined
+  buyerPlan.value = undefined
+  reportOutput.value = undefined
+  replyDraft.value = ''
+  userInstruction.value = ''
+  finalReason.value = ''
+}
+
+const defaultArchiveName = () => {
+  const projectName = currentProject.value?.project_name || '当前项目'
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${projectName} ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+const formatArchiveTime = (value?: string) => {
+  if (!value) return '-'
+  return String(value).slice(0, 16)
+}
+
+const archiveCountText = (archive: any) => {
+  const counts = archive.row_counts_json || {}
+  const rounds = counts.rounds || 0
+  const events = counts.events || 0
+  const reports = counts.decisionReports || 0
+  return `${rounds} 回合 / ${events} 事件 / ${reports} 报告`
+}
+
+const loadArchives = async () => {
+  if (!ensureProject()) return
+  archiveLoading.value = true
+  try {
+    const res = await listWorkbenchArchivesApi(selectedProjectId.value!)
+    archives.value = res.data || []
+  } catch (error: any) {
+    ElMessage.error(error?.message || '加载谈判存档失败')
+  } finally {
+    archiveLoading.value = false
+  }
+}
+
+const openArchiveDialog = async () => {
+  if (!ensureProject()) return
+  archiveVisible.value = true
+  if (!archiveName.value) archiveName.value = defaultArchiveName()
+  await loadArchives()
+}
+
+const saveArchive = async () => {
+  if (!ensureProject()) return
+  archiveLoading.value = true
+  try {
+    await saveWorkbenchArchiveApi(selectedProjectId.value!, {
+      archive_name: archiveName.value.trim() || defaultArchiveName(),
+      archive_desc: archiveDesc.value.trim()
+    })
+    ElMessage.success('已保存当前谈判存档')
+    archiveName.value = defaultArchiveName()
+    archiveDesc.value = ''
+    await loadArchives()
+  } catch (error: any) {
+    ElMessage.error(error?.message || '保存谈判存档失败')
+  } finally {
+    archiveLoading.value = false
+  }
+}
+
+const loadArchive = async (archive: any) => {
+  if (!ensureProject()) return
+  try {
+    await ElMessageBox.confirm(
+      `确定读取「${archive.archive_name}」吗？当前项目未存档的谈判记录会被覆盖。`,
+      '读取谈判存档',
+      { type: 'warning' }
+    )
+    archiveLoading.value = true
+    const res = await loadWorkbenchArchiveApi(selectedProjectId.value!, archive.id)
+    summary.value = res.data?.summary || {}
+    resetLocalRuntimeState()
+    rebuildConversationFromSummary()
+    archiveVisible.value = false
+    ElMessage.success('已读取谈判存档')
+    await scrollToLatest()
+  } catch (error: any) {
+    if (error !== 'cancel') ElMessage.error(error?.message || '读取谈判存档失败')
+  } finally {
+    archiveLoading.value = false
+  }
+}
+
+const resetNegotiation = async () => {
+  if (!ensureProject()) return
+  try {
+    await ElMessageBox.confirm('确定清空当前项目的谈判会话吗？项目和底线配置会保留。', '重置谈判', {
+      type: 'warning'
+    })
+    loading.value = true
+    const res = await resetWorkbenchNegotiationApi(selectedProjectId.value!)
+    summary.value = res.data || {}
+    resetLocalRuntimeState()
+    rebuildConversationFromSummary()
+    ElMessage.success('已重置当前谈判')
+  } catch (error: any) {
+    if (error !== 'cancel') ElMessage.error(error?.message || '重置谈判失败')
+  } finally {
+    loading.value = false
+  }
+}
+
 const conversationPayload = () =>
   conversationMessages.value.map((item) => ({
     round: item.round,
@@ -441,11 +572,14 @@ const ensurePanel = (event: DealRuntimeEvent, type: RuntimeType) => {
   return agentPanels.value[key]
 }
 
-const scrollAgentStreams = async () => {
+const scrollAgentStreams = async (camp?: Camp) => {
   await nextTick()
-  agentStreamBoard.value?.querySelectorAll<HTMLElement>('.agent-card > p').forEach((item) => {
+  const target =
+    camp === 'buyer' ? buyerWorkBoard.value : camp === 'vendor' ? agentStreamBoard.value : undefined
+  target?.querySelectorAll<HTMLElement>('.agent-card > p').forEach((item) => {
     item.scrollTop = item.scrollHeight
   })
+  if (target) target.scrollTop = target.scrollHeight
 }
 
 const traceTitle = (event: DealRuntimeEvent) => {
@@ -466,7 +600,7 @@ const handleRuntimeEvent = (type: RuntimeType, event: DealRuntimeEvent) => {
       panel.status = 'error'
       panel.content = event.message || panel.content
     }
-    void scrollAgentStreams()
+    if (panel.camp === 'buyer' || panel.camp === 'vendor') void scrollAgentStreams(panel.camp)
   }
   if (event.type === 'done') applyRuntimeOutput(type, event.output || {})
   if (event.type === 'error') ElMessage.error(event.message || 'Agent 运行链路执行失败')
@@ -539,11 +673,13 @@ const applyRuntimeOutput = (type: RuntimeType, output: Record<string, any>) => {
     vendorPlan.value = normalizeVendorPlan(output)
     replyDraft.value = vendorPlan.value.recommendedReply
     phase.value = 'vendor_review'
+    void scrollAgentStreams('vendor')
     return
   }
   if (type === 'pressure') {
     buyerPlan.value = normalizeBuyerPlan(output)
     appendBuyerMessage(buyerPlan.value)
+    void scrollAgentStreams('buyer')
     if (buyerPlan.value.stance !== 'terminated') {
       phase.value = 'buyer_spoke'
       return
@@ -867,11 +1003,10 @@ const judgeStop = async () => {
 }
 
 watch(selectedProjectId, async () => {
-  vendorPlan.value = undefined
-  buyerPlan.value = undefined
-  reportOutput.value = undefined
-  replyDraft.value = ''
-  userInstruction.value = ''
+  archives.value = []
+  archiveName.value = ''
+  archiveDesc.value = ''
+  resetLocalRuntimeState()
   await loadProjectSummary()
 })
 
@@ -889,6 +1024,19 @@ onMounted(loadWorkbenchData)
       <div class="status-block">
         <span class="status-pill" :class="phaseMeta.tone">{{ phaseMeta.title }}</span>
         <span class="status-pill">第 {{ currentRound }} 轮</span>
+        <button type="button" :disabled="isRunning || !selectedProjectId" @click="saveArchive"
+          >存档</button
+        >
+        <button type="button" :disabled="isRunning || !selectedProjectId" @click="openArchiveDialog"
+          >读档</button
+        >
+        <button
+          type="button"
+          class="danger-lite"
+          :disabled="isRunning || !selectedProjectId"
+          @click="resetNegotiation"
+          >重置谈判</button
+        >
         <button type="button" :disabled="isRunning || !selectedProjectId" @click="judgeStop"
           >裁判终止并复盘</button
         >
@@ -992,10 +1140,17 @@ onMounted(loadWorkbenchData)
           <strong>甲方工作栏</strong>
           <span>内部施压视角</span>
         </div>
-        <div class="buyer-work-body">
-          <div class="buyer-demand-card">
-            <span>当前甲方发言</span>
-            <p>{{ lastBuyerMessage?.content || initialBuyerMessage.content }}</p>
+        <div ref="buyerWorkBoard" class="buyer-work-body">
+          <div
+            v-for="message in buyerMessageList"
+            :key="`buyer-work-${message.id}`"
+            class="buyer-demand-card"
+          >
+            <span>{{ message.title }} · 第 {{ message.round }} 轮</span>
+            <p>{{ message.content }}</p>
+            <div class="tags">
+              <span v-for="tag in message.tags" :key="tag">{{ tag }}</span>
+            </div>
           </div>
           <div class="buyer-work-item" v-for="item in buyerWorkItems" :key="item.label">
             <label>{{ item.label }}</label>
@@ -1010,6 +1165,22 @@ onMounted(loadWorkbenchData)
               <div class="buyer-angle-bar"><i :style="{ width: `${angle.value}%` }"></i></div>
               <p>{{ angle.text }}</p>
             </div>
+          </div>
+          <div v-if="buyerPlan" class="decision-card buyer">
+            <div class="decision-title">
+              <strong>甲方主 Agent 反馈</strong>
+              <span>{{ buyerPlan.stance }}</span>
+            </div>
+            <p>{{ buyerPlan.message }}</p>
+          </div>
+          <div v-for="panel in buyerAgentPanelList" :key="panel.key" class="agent-card buyer">
+            <div class="agent-card-head">
+              <strong>{{ panel.agentName }}</strong>
+              <span :class="{ primary: panel.isPrimary === 1 }">{{
+                panel.isPrimary === 1 ? '主 Agent' : panel.advisorType || panel.nodeId || '子 Agent'
+              }}</span>
+            </div>
+            <p>{{ panel.content || shortJson(panel.output) || '等待输出...' }}</p>
           </div>
         </div>
       </aside>
@@ -1046,7 +1217,7 @@ onMounted(loadWorkbenchData)
 
       <aside class="agent-panel panel">
         <div class="panel-head">
-          <strong>Agent 协同区</strong>
+          <strong>乙方工作栏</strong>
           <span>{{ isRunning ? '实时运行中' : '等待下一步' }}</span>
         </div>
         <div ref="agentStreamBoard" class="agent-list">
@@ -1059,15 +1230,8 @@ onMounted(loadWorkbenchData)
               <li v-for="item in vendorPlan.checklist" :key="item">{{ item }}</li>
             </ul>
           </div>
-          <div v-if="buyerPlan" class="decision-card buyer">
-            <div class="decision-title">
-              <strong>甲方主 Agent 反馈</strong>
-              <span>{{ buyerPlan.stance }}</span>
-            </div>
-            <p>{{ buyerPlan.message }}</p>
-          </div>
           <div
-            v-for="panel in agentPanelList"
+            v-for="panel in vendorAgentPanelList"
             :key="panel.key"
             class="agent-card"
             :class="panel.camp"
@@ -1080,7 +1244,7 @@ onMounted(loadWorkbenchData)
             </div>
             <p>{{ panel.content || shortJson(panel.output) || '等待输出...' }}</p>
           </div>
-          <div v-if="!agentPanelList.length && !vendorPlan && !buyerPlan" class="empty-state">
+          <div v-if="!vendorAgentPanelList.length && !vendorPlan" class="empty-state">
             点击“开始乙方分析”后，这里会展示子 Agent 分析流和主 Agent 拍板结果。
           </div>
         </div>
@@ -1167,6 +1331,30 @@ onMounted(loadWorkbenchData)
         </div>
       </section>
     </main>
+
+    <ElDialog v-model="archiveVisible" title="谈判存档" width="760px" align-center>
+      <div class="archive-dialog" v-loading="archiveLoading">
+        <div class="archive-form">
+          <input v-model="archiveName" placeholder="存档名称" />
+          <input v-model="archiveDesc" placeholder="备注，可选" />
+          <button type="button" class="primary" @click="saveArchive">保存当前</button>
+        </div>
+        <div class="archive-list">
+          <article v-for="archive in archives" :key="archive.id" class="archive-item">
+            <div>
+              <strong>{{ archive.archive_name }}</strong>
+              <p>{{ archive.archive_desc || '无备注' }}</p>
+              <span>
+                {{ formatArchiveTime(archive.create_datetime) }} ·
+                {{ archive.project_stage || '-' }} · {{ archiveCountText(archive) }}
+              </span>
+            </div>
+            <button type="button" @click="loadArchive(archive)">读取</button>
+          </article>
+          <div v-if="!archives.length" class="empty-state">暂无存档，先保存当前谈判现场。</div>
+        </div>
+      </div>
+    </ElDialog>
 
     <ElDialog v-model="reportVisible" title="对抗结果报告" width="780px" align-center>
       <div class="report-copy">
@@ -1320,6 +1508,12 @@ button.danger {
   color: #fff;
 }
 
+button.danger-lite {
+  border-color: #fecdd3;
+  background: var(--red-soft);
+  color: var(--red);
+}
+
 .workbench-header {
   flex: 0 0 54px;
   display: flex;
@@ -1363,6 +1557,15 @@ h1 {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.status-block {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.status-block button {
+  flex: 0 0 auto;
 }
 
 .status-pill {
@@ -1947,6 +2150,79 @@ textarea:focus {
   font-size: 13px;
   text-align: center;
   padding: 16px;
+}
+
+.archive-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 68vh;
+  min-height: 0;
+}
+
+.archive-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.2fr) auto;
+  gap: 8px;
+}
+
+.archive-form input {
+  height: 32px;
+  min-width: 0;
+  border: 1px solid #d8e0ec;
+  border-radius: 6px;
+  outline: none;
+  padding: 0 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.archive-form input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.1);
+}
+
+.archive-list {
+  min-height: 180px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.archive-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcff;
+  padding: 10px;
+}
+
+.archive-item div {
+  min-width: 0;
+}
+
+.archive-item strong,
+.archive-item p,
+.archive-item span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archive-item p {
+  margin: 4px 0;
+  color: #344054;
+  font-size: 12px;
+}
+
+.archive-item span {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .report-copy {

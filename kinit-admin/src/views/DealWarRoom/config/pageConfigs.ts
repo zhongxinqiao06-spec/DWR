@@ -1,4 +1,15 @@
-export type DealFieldType = 'text' | 'textarea' | 'number' | 'select' | 'switch' | 'json'
+export type DealFieldType =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'select'
+  | 'switch'
+  | 'json'
+  | 'tag-list'
+  | 'key-value-list'
+  | 'object-list'
+  | 'weighted-metrics'
+  | 'condition-builder'
 export type DealApiModule =
   | 'data'
   | 'vendorConfig'
@@ -18,6 +29,8 @@ export interface DealFieldConfig {
   type?: DealFieldType
   width?: number | string
   options?: DealOption[]
+  objectFields?: DealFieldConfig[]
+  metrics?: Array<{ field: string; label: string }>
   required?: boolean
 }
 
@@ -57,6 +70,18 @@ const p = (
 })
 
 const j = (field: string, label: string): DealFieldConfig => p(field, label, 'json')
+const tags = (field: string, label: string): DealFieldConfig => p(field, label, 'tag-list')
+const kv = (field: string, label: string): DealFieldConfig => p(field, label, 'key-value-list')
+const objects = (
+  field: string,
+  label: string,
+  objectFields: DealFieldConfig[]
+): DealFieldConfig => ({
+  field,
+  label,
+  type: 'object-list',
+  objectFields
+})
 const n = (field: string, label: string): DealFieldConfig => p(field, label, 'number', 120)
 
 const baseColumns = [p('id', 'ID', 'number', 80), p('create_datetime', '创建时间', 'text', 180)]
@@ -221,8 +246,8 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       p('role_type', '角色类型'),
       p('role_name', '角色名称'),
       p('responsibility', '职责', 'textarea'),
-      j('kpi_json', 'KPI JSON'),
-      j('risk_focus_json', '风险关注 JSON'),
+      kv('kpi_json', 'KPI 指标'),
+      tags('risk_focus_json', '风险关注'),
       p('speech_style', '话术风格'),
       { ...enabledField, type: 'switch' }
     ]
@@ -379,8 +404,12 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       p('customer_type', '客户类型'),
       p('budget_pressure', '预算压力'),
       p('procurement_style', '采购风格'),
-      j('decision_chain_json', '决策链 JSON'),
-      j('pressure_preferences_json', '施压偏好 JSON')
+      objects('decision_chain_json', '决策链', [
+        p('role', '决策角色'),
+        p('influence', '影响权重'),
+        p('concern', '关注点')
+      ]),
+      tags('pressure_preferences_json', '施压偏好')
     ]
   },
   'price-pressure-strategies': {

@@ -20,6 +20,7 @@ from apps.deal.agent_runtime.mcp import McpToolService
 from apps.deal.agent_runtime.model_gateway import ModelGatewayService
 from apps.deal.agent_runtime.planner import RuntimePlanner
 from apps.deal.agent_runtime.rag import RagService
+from apps.deal.agent_runtime.runtime.config_context import DealRuntimeConfigContextService
 from apps.deal.agent_runtime.skills import SkillDagService
 from apps.deal.common.services import DealCrudService
 from apps.deal.workbench import models as workbench_models
@@ -507,6 +508,7 @@ class DealAgentRuntime:
         skill_results: dict[str, Any] = {}
         schema_validation: dict[str, Any] | None = None
         output_schema = await self._get_output_schema(runtime_profile)
+        config_context = await DealRuntimeConfigContextService(self.db).build_for_scenario(scenario)
 
         for node in ordered_nodes:
             node_id = node["id"]
@@ -561,7 +563,17 @@ class DealAgentRuntime:
 
             elif node_type == "skill":
                 skill_code = node.get("skill_code") or node.get("config", {}).get("skill_code") or self._default_skill_code(scenario)
-                result = await self._execute_skill(skill_code, project, scenario, payload, agent, rag_hits, tool_results, skill_results)
+                result = await self._execute_skill(
+                    skill_code,
+                    project,
+                    scenario,
+                    payload,
+                    agent,
+                    rag_hits,
+                    tool_results,
+                    skill_results,
+                    config_context,
+                )
                 skill_results[skill_code] = result
                 yield await emit("skill", node_id, payload_json={"skill_code": skill_code, "result": result}, agent=agent)
 
@@ -576,6 +588,7 @@ class DealAgentRuntime:
                     tool_results,
                     skill_results,
                     output_schema,
+                    config_context,
                 )
                 gateway = ModelGatewayService(self.db)
                 async for token in gateway.chat_stream(
@@ -609,7 +622,17 @@ class DealAgentRuntime:
 
         if not any(node.get("type") == "skill" for node in ordered_nodes):
             skill_code = self._default_skill_code(scenario)
-            result = await self._execute_skill(skill_code, project, scenario, payload, agent, rag_hits, tool_results, skill_results)
+            result = await self._execute_skill(
+                skill_code,
+                project,
+                scenario,
+                payload,
+                agent,
+                rag_hits,
+                tool_results,
+                skill_results,
+                config_context,
+            )
             skill_results[skill_code] = result
             yield await emit("skill", "implicit_skill", payload_json={"skill_code": skill_code, "result": result}, agent=agent)
 
@@ -617,9 +640,21 @@ class DealAgentRuntime:
             schema_validation = self._validate_output_schema(llm_text, output_schema)
             yield await emit("schema_validation", "implicit_output", payload_json=schema_validation, agent=agent)
 
-        output = self._business_output(scenario, project, payload, llm_text, rag_hits, tool_results, skill_results, agent)
+        output = self._business_output(
+            scenario,
+            project,
+            payload,
+            llm_text,
+            rag_hits,
+            tool_results,
+            skill_results,
+            agent,
+            config_context,
+        )
         output["schema_validation"] = schema_validation
         output["structured_llm_json"] = schema_validation.get("parsed_json")
+        output["config_context_summary"] = config_context.get("summary")
+        output["applied_config_refs"] = self._config_refs_for_agent(config_context, agent)
         yield {"__agent_output__": {**agent.event_payload(), "output": output}}
 
     async def _resolve_agent_bindings(self, scenario: str, payload: dict[str, Any]) -> list[AgentBinding]:
@@ -766,6 +801,7 @@ class DealAgentRuntime:
         tool_results: dict[str, Any],
         skill_results: dict[str, Any],
         output_schema: agent_models.DealOutputSchemaConfig | None,
+        config_context: dict[str, Any],
     ) -> list[dict[str, str]]:
         system_prompt = self._default_system_prompt(scenario, agent)
         if getattr(runtime_profile, "prompt_template_id", None):
@@ -778,11 +814,20 @@ class DealAgentRuntime:
                 "请优先输出 JSON，并尽量满足以下 Output Schema。"
                 f"\n{json.dumps(output_schema.schema_json, ensure_ascii=False, default=str)}"
             )
+        if config_context.get("camp") in {"vendor", "buyer"}:
+            system_prompt = (
+                f"{system_prompt}\n\n"
+                "你必须优先采纳 config_context 中的业务配置。"
+                "乙方场景中，成本、交付能力、法务红线和总经理偏好优先级高于成交话术；"
+                "甲方场景中，画像模板和施压策略决定对抗动作。"
+                "输出时保留可追溯依据，不要编造未配置的底线、红线或施压偏好。"
+            )
         user_payload = {
             "project": DealCrudService.serialize(project),
             "scenario": scenario,
             "agent": agent.event_payload(),
             "agent_config": agent.agent_payload,
+            "config_context": config_context,
             "payload": payload,
             "rag_context": RagService.pack_context(rag_hits),
             "tool_results": tool_results,
@@ -818,6 +863,7 @@ class DealAgentRuntime:
         rag_hits: list[dict[str, Any]],
         tool_results: dict[str, Any],
         skill_results: dict[str, Any],
+        config_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         definition = await self.db.scalar(
             select(agent_models.DealSkillDefinition).where(
@@ -828,11 +874,11 @@ class DealAgentRuntime:
         if definition is None or definition.enabled != 1 or definition.status != 1:
             raise ValueError(f"Skill 不可用: {skill_code}")
         if skill_code == "vendor_initial_assessment":
-            return self._vendor_skill(project, payload, agent, rag_hits, tool_results)
+            return self._vendor_skill(project, payload, agent, rag_hits, tool_results, config_context or {})
         if skill_code == "buyer_pressure_simulation":
-            return self._buyer_skill(project, payload, agent, rag_hits, tool_results)
+            return self._buyer_skill(project, payload, agent, rag_hits, tool_results, config_context or {})
         if skill_code == "decision_review":
-            return self._review_skill(project, payload, agent, rag_hits, tool_results, skill_results)
+            return self._review_skill(project, payload, agent, rag_hits, tool_results, skill_results, config_context or {})
         return {
             "skill_code": skill_code,
             "status": "recorded",
@@ -847,6 +893,7 @@ class DealAgentRuntime:
         agent: AgentBinding,
         rag_hits: list[dict[str, Any]],
         tool_results: dict[str, Any],
+        config_context: dict[str, Any],
     ) -> dict[str, Any]:
         expected_amount = float(project.expected_amount or 1000000)
         quote_floor = (tool_results.get("cost_pricing_calc") or {}).get("quote_floor")
@@ -854,10 +901,16 @@ class DealAgentRuntime:
         sections = self._vendor_default_sections(project, expected_amount, quote_floor)
         return {
             "advisor_type": advisor_type,
-            "assessment": sections.get(advisor_type, sections["general"]),
+            "assessment": self._configured_vendor_assessment(
+                advisor_type,
+                sections.get(advisor_type, sections["general"]),
+                config_context,
+            ),
             "evidence_count": len(rag_hits),
             "tool_results": tool_results,
             "user_baseline": payload.get("baseline"),
+            "config_context_summary": config_context.get("summary"),
+            "applied_config_refs": self._config_refs_for_agent(config_context, agent),
         }
 
     def _buyer_skill(
@@ -867,6 +920,7 @@ class DealAgentRuntime:
         agent: AgentBinding,
         rag_hits: list[dict[str, Any]],
         tool_results: dict[str, Any],
+        config_context: dict[str, Any],
     ) -> dict[str, Any]:
         pressure_types = payload.get("pressure_types_json") or agent.agent_payload.get("pressure_types_json") or [
             "price",
@@ -876,12 +930,17 @@ class DealAgentRuntime:
             "payment",
             "challenge",
         ]
+        pressure_plan = self._configured_buyer_pressure_plan(config_context)
         return {
             "pressure_types": pressure_types,
             "pressure_level": "high",
-            "buyer_action": f"{project.customer_name} 要求重新解释报价、压缩周期并冻结范围边界。",
+            "buyer_action": pressure_plan.get("buyer_action")
+            or f"{project.customer_name} 要求重新解释报价、压缩周期并冻结范围边界。",
+            "pressure_plan": pressure_plan,
             "concession_options": (tool_results.get("sales_concession_match") or {}).get("strategies", []),
             "evidence_count": len(rag_hits),
+            "config_context_summary": config_context.get("summary"),
+            "applied_config_refs": self._config_refs_for_agent(config_context, agent),
         }
 
     def _review_skill(
@@ -892,6 +951,7 @@ class DealAgentRuntime:
         rag_hits: list[dict[str, Any]],
         tool_results: dict[str, Any],
         skill_results: dict[str, Any],
+        config_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         expected_amount = float(project.expected_amount or 1000000)
         return {
@@ -906,6 +966,8 @@ class DealAgentRuntime:
             "prior_skill_results": list(skill_results),
             "review_dimensions": agent.agent_payload.get("review_dimensions_json"),
             "user_strategy": payload.get("selected_strategy"),
+            "config_context_summary": (config_context or {}).get("summary"),
+            "applied_config_refs": (config_context or {}).get("applied_config_refs", [])[:20],
         }
 
     def _validate_output_schema(
@@ -1039,6 +1101,137 @@ class DealAgentRuntime:
             "general": {"level": "可继续推进", "risk": "需补齐范围、报价、付款、验收四类边界"},
         }
 
+    @staticmethod
+    def _configured_vendor_assessment(
+        advisor_type: str,
+        fallback: dict[str, Any],
+        config_context: dict[str, Any],
+    ) -> dict[str, Any]:
+        resources = config_context.get("resources") or {}
+        if advisor_type == "technical":
+            row = DealAgentRuntime._first_item(resources.get("technical_capabilities"))
+            if row:
+                return {
+                    "level": row.get("level") or fallback.get("level"),
+                    "risk": row.get("risk_notes") or fallback.get("risk"),
+                    "supported_scope": row.get("supported_scope_json") or [],
+                    "unsupported_scope": row.get("unsupported_scope_json") or [],
+                    "source": row.get("capability_name"),
+                }
+        if advisor_type == "delivery":
+            row = DealAgentRuntime._first_item(resources.get("delivery_capabilities"))
+            if row:
+                return {
+                    "level": row.get("capacity_status") or fallback.get("level"),
+                    "risk": f"标准周期 {row.get('standard_cycle_days') or '-'} 天，可用 {row.get('available_people') or 0} 人，并发上限 {row.get('parallel_project_limit') or '-'}。",
+                    "acceptance_support": row.get("acceptance_support_json") or {},
+                    "source": row.get("team_type"),
+                }
+        if advisor_type == "finance":
+            row = DealAgentRuntime._first_item(resources.get("cost_pricing_models"))
+            if row:
+                margin = float(row.get("min_margin_rate") or 0)
+                return {
+                    "level": "需守住毛利",
+                    "suggestion": f"采用「{row.get('model_name')}」，最低毛利率不低于 {margin:.0%}，风险系数 {row.get('risk_factor') or '-'}。",
+                    "cost_items": row.get("cost_items_json") or {},
+                    "quote_formula": row.get("quote_formula_json") or {},
+                }
+        if advisor_type == "legal":
+            rows = resources.get("legal_redlines") or []
+            if rows:
+                return {
+                    "level": "按配置红线审查",
+                    "redlines": [row.get("redline_name") for row in rows if row.get("redline_name")],
+                    "must_escalate": [row.get("redline_name") for row in rows if row.get("must_escalate") == 1],
+                    "source_count": len(rows),
+                }
+        if advisor_type == "sales":
+            rows = resources.get("sales_concessions") or []
+            if rows:
+                return {
+                    "level": "可推进但让步需交换条件",
+                    "strategy": "；".join(
+                        f"{row.get('strategy_name')}：{row.get('scenario') or '通用场景'}"
+                        for row in rows[:3]
+                    ),
+                    "concessions": rows[:5],
+                }
+        if advisor_type == "executive":
+            row = DealAgentRuntime._first_item(resources.get("executive_preferences"))
+            if row:
+                return {
+                    "decision": "conditional_accept",
+                    "score": 76,
+                    "reason": f"按「{row.get('preference_name')}」权衡利润、战略客户、现金流、交付风险和品牌影响。",
+                    "weights": {
+                        "profit": row.get("profit_weight"),
+                        "strategic_customer": row.get("strategic_customer_weight"),
+                        "cashflow": row.get("cashflow_weight"),
+                        "delivery_risk": row.get("delivery_risk_weight"),
+                        "brand": row.get("brand_weight"),
+                    },
+                    "decision_rule": row.get("decision_rule_json") or {},
+                }
+        return fallback
+
+    @staticmethod
+    def _configured_buyer_pressure_plan(config_context: dict[str, Any]) -> dict[str, Any]:
+        resources = config_context.get("resources") or {}
+        price = DealAgentRuntime._first_item(resources.get("price_pressure_strategies"))
+        schedule = DealAgentRuntime._first_item(resources.get("schedule_pressure_strategies"))
+        scope = DealAgentRuntime._first_item(resources.get("scope_expansion_strategies"))
+        acceptance = DealAgentRuntime._first_item(resources.get("acceptance_pressure_strategies"))
+        payment = DealAgentRuntime._first_item(resources.get("payment_pressure_strategies"))
+        challenge = DealAgentRuntime._first_item(resources.get("challenge_scripts"))
+        action_parts = [
+            price.get("pressure_script") if price else "",
+            f"要求 {schedule.get('target_days')} 天上线" if schedule and schedule.get("target_days") else "",
+            scope.get("hidden_requirement_pattern") if scope else "",
+            acceptance.get("pressure_script") if acceptance else "",
+            payment.get("cashflow_risk_hint") if payment else "",
+            challenge.get("question_text") if challenge else "",
+        ]
+        return {
+            "buyer_action": " ".join(part for part in action_parts if part).strip(),
+            "price_pressure": price or None,
+            "schedule_pressure": schedule or None,
+            "scope_pressure": scope or None,
+            "acceptance_pressure": acceptance or None,
+            "payment_pressure": payment or None,
+            "challenge": challenge or None,
+        }
+
+    @staticmethod
+    def _config_refs_for_agent(config_context: dict[str, Any], agent: AgentBinding) -> list[dict[str, Any]]:
+        refs = list(config_context.get("applied_config_refs") or [])
+        if not refs:
+            return []
+        if agent.camp == "buyer":
+            return refs[:20]
+        advisor_type = agent.advisor_type or "general"
+        resource_by_type = {
+            "technical": {"deal_vendor_role_profile", "deal_technical_capability"},
+            "delivery": {"deal_vendor_role_profile", "deal_delivery_capability"},
+            "finance": {"deal_vendor_role_profile", "deal_cost_pricing_model"},
+            "legal": {"deal_vendor_role_profile", "deal_legal_redline"},
+            "sales": {"deal_vendor_role_profile", "deal_sales_concession_strategy"},
+            "executive": {
+                "deal_vendor_role_profile",
+                "deal_executive_decision_preference",
+                "deal_cost_pricing_model",
+                "deal_legal_redline",
+            },
+        }
+        allowed = resource_by_type.get(advisor_type)
+        if not allowed:
+            return refs[:20]
+        return [ref for ref in refs if ref.get("resource") in allowed][:20]
+
+    @staticmethod
+    def _first_item(rows: list[dict[str, Any]] | None) -> dict[str, Any]:
+        return rows[0] if rows else {}
+
     def _business_output(
         self,
         scenario: str,
@@ -1049,19 +1242,29 @@ class DealAgentRuntime:
         tool_results: dict[str, Any],
         skill_results: dict[str, Any],
         agent: AgentBinding,
+        config_context: dict[str, Any],
     ) -> dict[str, Any]:
         if scenario == "pressure_test":
             skill = skill_results.get("buyer_pressure_simulation") or {}
+            pressure_plan = skill.get("pressure_plan") or {}
             return {
                 "pressure_level": skill.get("pressure_level", "high"),
                 "buyer_action": skill.get("buyer_action"),
                 "pressure_types": skill.get("pressure_types"),
-                "price_pressure": {"script": "你们报价明显高于预算，需要给到可让采购会通过的价格。", "target": "压低 10%-20%"},
-                "schedule_pressure": {"script": "当前周期太长，甲方要求尽快上线核心范围。", "target": "压缩周期"},
-                "scope_pressure": {"script": "移动审批、报表增强和更多接口都应包含在一期范围。", "target": "扩大范围"},
-                "acceptance_pressure": {"script": "希望所有模块最终一次性整体验收。", "target": "卡验收"},
-                "payment_pressure": {"script": "尾款验收后 120 天支付是标准流程。", "target": "压付款"},
-                "challenge": {"script": "为什么同类供应商更便宜，你们报价依据是什么？", "target": "质疑报价"},
+                "price_pressure": pressure_plan.get("price_pressure")
+                or {"script": "你们报价明显高于预算，需要给到可让采购会通过的价格。", "target": "压低 10%-20%"},
+                "schedule_pressure": pressure_plan.get("schedule_pressure")
+                or {"script": "当前周期太长，甲方要求尽快上线核心范围。", "target": "压缩周期"},
+                "scope_pressure": pressure_plan.get("scope_pressure")
+                or {"script": "移动审批、报表增强和更多接口都应包含在一期范围。", "target": "扩大范围"},
+                "acceptance_pressure": pressure_plan.get("acceptance_pressure")
+                or {"script": "希望所有模块最终一次性整体验收。", "target": "卡验收"},
+                "payment_pressure": pressure_plan.get("payment_pressure")
+                or {"script": "尾款验收后 120 天支付是标准流程。", "target": "压付款"},
+                "challenge": pressure_plan.get("challenge")
+                or {"script": "为什么同类供应商更便宜，你们报价依据是什么？", "target": "质疑报价"},
+                "config_context_summary": config_context.get("summary"),
+                "applied_config_refs": self._config_refs_for_agent(config_context, agent),
                 "llm_text": llm_text,
                 "rag_hits": rag_hits[:3],
                 "tool_results": tool_results,
@@ -1079,6 +1282,8 @@ class DealAgentRuntime:
                 ],
                 "risk_redlines": skill.get("risk_redlines") or [],
                 "communication_summary": "保持合作态度，但坚持价格、范围、付款、验收四条底线。",
+                "config_context_summary": config_context.get("summary"),
+                "applied_config_refs": (config_context.get("applied_config_refs") or [])[:20],
                 "llm_text": llm_text,
                 "rag_hits": rag_hits[:3],
                 "tool_results": tool_results,
@@ -1097,6 +1302,8 @@ class DealAgentRuntime:
             advisor_type: assessment,
             "advisor_type": advisor_type,
             "assessment": assessment,
+            "config_context_summary": config_context.get("summary"),
+            "applied_config_refs": self._config_refs_for_agent(config_context, agent),
             "llm_text": llm_text,
             "rag_hits": rag_hits[:3],
             "tool_results": tool_results,
@@ -1144,6 +1351,7 @@ class DealAgentRuntime:
             ]
             result["risk_redlines"] = self._vendor_risk_redlines(result)
             result["approval_required"] = True
+            result["applied_config_refs"] = self._collect_applied_config_refs(agent_outputs)
             return result
 
         if scenario == "pressure_test":
@@ -1155,6 +1363,7 @@ class DealAgentRuntime:
             primary["buyer_message"] = primary.get("buyer_message") or primary.get("buyer_action") or self._buyer_message(project, payload)
             primary["buyer_stance"] = primary.get("buyer_stance") or self._buyer_stance(primary, payload)
             primary["acceptance_conditions"] = primary.get("acceptance_conditions") or []
+            primary["applied_config_refs"] = primary.get("applied_config_refs") or self._collect_applied_config_refs(agent_outputs)
             return primary
 
         if scenario == "decision_report":
@@ -1164,9 +1373,24 @@ class DealAgentRuntime:
             primary["primary_agent"] = self._agent_summary(primary_item)
             primary["primary_decision"] = primary.get("decision")
             primary["final_result"] = primary.get("final_result") or primary.get("decision")
+            primary["applied_config_refs"] = primary.get("applied_config_refs") or self._collect_applied_config_refs(agent_outputs)
             return primary
 
         return {"agent_outputs": agent_outputs, "payload": payload}
+
+    @staticmethod
+    def _collect_applied_config_refs(agent_outputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        seen: set[tuple[str, Any]] = set()
+        refs: list[dict[str, Any]] = []
+        for item in agent_outputs:
+            output = item.get("output") or {}
+            for ref in output.get("applied_config_refs") or []:
+                key = (str(ref.get("resource")), ref.get("id"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                refs.append(ref)
+        return refs[:50]
 
     @staticmethod
     def _vendor_checklist(result: dict[str, Any]) -> list[str]:

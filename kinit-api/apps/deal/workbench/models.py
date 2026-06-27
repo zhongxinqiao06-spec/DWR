@@ -27,6 +27,19 @@ class DealOpportunityProject(DealStatusMixin, BaseModel):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class DealWorkbenchArchive(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_workbench_archive"
+    __table_args__ = {"comment": "Workbench negotiation archive"}
+
+    project_id: Mapped[int] = mapped_column(Integer, index=True)
+    archive_name: Mapped[str] = mapped_column(String(160), index=True)
+    archive_desc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    project_stage: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    snapshot_json: Mapped[dict | list] = mapped_column(JSON)
+    row_counts_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    archive_status: Mapped[str] = mapped_column(String(40), default="saved", index=True)
+
+
 class DealAgentRunTask(DealStatusMixin, BaseModel):
     __tablename__ = "deal_agent_run_task"
     __table_args__ = {"comment": "Agent run task"}
