@@ -8,7 +8,10 @@ import type {
 import { isUrl } from '@/utils/is'
 import { omit, cloneDeep } from 'lodash-es'
 
-const modules = import.meta.glob('../views/**/*.{vue,tsx}')
+const modules = import.meta.glob([
+  '../views/**/*.{vue,tsx}',
+  '!../views/DealWarRoom/Workbench/copy.vue'
+])
 
 /* Layout */
 export const Layout = () => import('@/layout/Layout.vue')

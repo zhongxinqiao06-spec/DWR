@@ -84,6 +84,49 @@ async def generate_decision_report(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@app.get("/projects/{project_id}/archives", summary="List workbench archives")
+async def list_archives(project_id: int, auth: Auth = Depends(AllUserAuth())):
+    try:
+        return SuccessResponse(await DealWorkbenchService(auth.db).list_archives(project_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@app.post("/projects/{project_id}/archives", summary="Save workbench archive")
+async def save_archive(
+    project_id: int,
+    data: dict = Body(default_factory=dict),
+    auth: Auth = Depends(AllUserAuth()),
+):
+    try:
+        user_id = auth.user.id
+        return SuccessResponse(await DealWorkbenchService(auth.db).save_archive(project_id, data, user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@app.post("/projects/{project_id}/archives/{archive_id}/load", summary="Load workbench archive")
+async def load_archive(
+    project_id: int,
+    archive_id: int,
+    auth: Auth = Depends(AllUserAuth()),
+):
+    try:
+        user_id = auth.user.id
+        return SuccessResponse(await DealWorkbenchService(auth.db).load_archive(project_id, archive_id, user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@app.post("/projects/{project_id}/reset", summary="Reset workbench negotiation")
+async def reset_negotiation(project_id: int, auth: Auth = Depends(AllUserAuth())):
+    try:
+        user_id = auth.user.id
+        return SuccessResponse(await DealWorkbenchService(auth.db).reset_negotiation(project_id, user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 async def _stream_project_runtime(
     request: Request,
     auth: Auth,

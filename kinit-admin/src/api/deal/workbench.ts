@@ -34,6 +34,25 @@ export const generateDecisionReportApi = (
   })
 }
 
+export const listWorkbenchArchivesApi = (projectId: number): Promise<IResponse> => {
+  return request.get({ url: `/deal/workbench/projects/${projectId}/archives` })
+}
+
+export const saveWorkbenchArchiveApi = (projectId: number, data: any = {}): Promise<IResponse> => {
+  return request.post({ url: `/deal/workbench/projects/${projectId}/archives`, data })
+}
+
+export const loadWorkbenchArchiveApi = (
+  projectId: number,
+  archiveId: number
+): Promise<IResponse> => {
+  return request.post({ url: `/deal/workbench/projects/${projectId}/archives/${archiveId}/load` })
+}
+
+export const resetWorkbenchNegotiationApi = (projectId: number): Promise<IResponse> => {
+  return request.post({ url: `/deal/workbench/projects/${projectId}/reset` })
+}
+
 export type DealRuntimeEvent = Record<string, any>
 
 const streamPathMap = {

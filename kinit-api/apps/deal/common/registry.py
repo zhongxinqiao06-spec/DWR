@@ -91,6 +91,7 @@ AGENT_CONFIG_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
 
 WORKBENCH_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
     DealResourceSpec("projects", "项目导入", "workbench", workbench_models.DealOpportunityProject, ("project_name", "customer_name", "summary")),
+    DealResourceSpec("archives", "谈判存档", "workbench", workbench_models.DealWorkbenchArchive, ("archive_name", "archive_desc", "archive_status")),
     DealResourceSpec("agent-run-tasks", "Agent 运行任务", "workbench", workbench_models.DealAgentRunTask, ("run_code", "agent_type", "task_status", "scenario")),
     DealResourceSpec("solution-baselines", "方案与底线管理", "workbench", workbench_models.DealSolutionBaseline, ("version",)),
     DealResourceSpec("vendor-assessments", "乙方初评", "workbench", workbench_models.DealVendorInitialAssessment, ("assessment_status",)),
