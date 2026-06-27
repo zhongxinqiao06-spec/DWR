@@ -17,7 +17,7 @@ import { visualizer } from 'rollup-plugin-visualizer'
 const root = process.cwd()
 
 function pathResolve(dir: string) {
-  return resolve(root, '.', dir)
+    return resolve(root, '.', dir)
 }
 
 export default ({ command, mode }: ConfigEnv): UserConfig => {
@@ -161,5 +161,4 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
         'cropperjs'
       ]
     }
-  }
 }

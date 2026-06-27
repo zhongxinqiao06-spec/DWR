@@ -1,824 +1,979 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import {
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDivider,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElOption,
-  ElSelect,
-  ElSwitch,
-  ElTabPane,
-  ElTabs,
-  ElTag,
-  ElTimeline,
-  ElTimelineItem
-} from 'element-plus'
-import { ContentWrap } from '@/components/ContentWrap'
-import { BaseButton } from '@/components/Button'
-import { getDealWorkflowOptionsApi } from '@/api/deal/agentConfig'
-import {
-  addInterventionApi,
-  addRoundApi,
-  dealWorkbenchApi,
-  generateDecisionReportApi,
-  getWorkbenchSummaryApi,
-  runPressureTestApi,
-  runVendorAssessmentApi,
-  streamWorkbenchRunApi
-} from '@/api/deal/workbench'
+import { computed, nextTick, ref } from 'vue'
+import { ElDialog, ElMessage } from 'element-plus'
+import { negotiationScenarios, NegotiationScenario, TalkOption } from './scenarios'
 
-defineOptions({
-  name: 'DealWorkbench'
-})
+defineOptions({ name: 'DealWorkbench' })
 
-type RunType = 'assessment' | 'pressure' | 'report'
-
-const loading = ref(false)
-const actionLoading = ref('')
-const projects = ref<any[]>([])
-const selectedProjectId = ref<number>()
-const summary = ref<any>({})
-const activeTab = ref('project')
-const runtimeEvents = ref<any[]>([])
-const runtimeText = ref('')
-const workflowOptions = ref<any>({
-  vendorAgents: [],
-  buyerAgents: [],
-  reviewAgents: [],
-  runtimeProfiles: []
-})
-const seededRunConfig = ref(false)
-
-const projectForm = reactive<any>({
-  project_name: '',
-  customer_name: '',
-  customer_industry: '',
-  customer_type: '',
-  budget_range: '',
-  expected_amount: undefined,
-  expected_cycle_days: 90,
-  project_stage: 'draft',
-  source_channel: '',
-  summary: ''
-})
-
-const runConfig = reactive<any>({
-  vendor_agent_ids: [],
-  buyer_agent_ids: [],
-  review_agent_ids: [],
-  runtime_profile_id: undefined,
-  strict_config: true
-})
-
-const interventionForm = reactive<any>({
-  intervention_type: 'baseline_update',
-  buyer_feedback: '',
-  selected_strategy: 'conditional_concession',
-  baseline_changes_json: '',
-  edited_reply: ''
-})
-
-const roundForm = reactive<any>({
-  pressure_type: 'price',
-  buyer_action: '',
-  user_strategy: 'conditional_concession',
-  external_reply: '',
-  round_result: '',
-  advisor_suggestion_json: ''
-})
-
-const selectedProject = computed(() => {
-  return (
-    projects.value.find((item) => item.id === selectedProjectId.value) ||
-    summary.value.project ||
-    null
-  )
-})
-
-const enabledVendorAgents = computed(() => enabledAgents(workflowOptions.value.vendorAgents))
-const enabledBuyerAgents = computed(() => enabledAgents(workflowOptions.value.buyerAgents))
-const enabledReviewAgents = computed(() => enabledAgents(workflowOptions.value.reviewAgents))
-const enabledRuntimeProfiles = computed(() => enabledAgents(workflowOptions.value.runtimeProfiles))
-
-const enabledAgents = (rows: any[] = []) =>
-  rows.filter((item) => item.enabled === 1 && item.status === 1)
-
-const latest = (key: string) => {
-  const rows = summary.value?.[key] || []
-  return rows.length ? rows[0] : null
+interface DialogueRound {
+  round: number
+  scenario: NegotiationScenario
+  vendorReply?: string
 }
 
-const compactJson = (value: any) => {
-  if (!value) return '-'
-  if (typeof value === 'string') return value
-  return JSON.stringify(value, null, 2)
+const angleNames = ['采购视角', '项目视角', '业务视角', '财务视角', '法务视角']
+const angleMarks = ['采', '项', '业', '财', '法']
+const scenes = ['预算试探', '乙方回应', '条件交换', '付款验收', '收口促成']
+const quickInterventions = [
+  { label: '柔和但不让价', value: '语气柔和，但不要继续让价。' },
+  { label: '降价换范围', value: '允许降价，但必须砍掉移动端和大屏。' },
+  { label: '强化付款', value: '首付款必须 30%，否则不接。' },
+  { label: '改成 MVP', value: '90 天只承诺 MVP，完整范围二期。' },
+  { label: '卡验收', value: '拒绝主观验收，必须绑定清单和测试用例。' }
+]
+
+const scenarios = ref<NegotiationScenario[]>(structuredClone(negotiationScenarios))
+const dialogueRounds = ref<DialogueRound[]>([])
+const scenarioIndex = ref(0)
+const selectedOption = ref(-1)
+const replyDraft = ref('请从右侧选择一条 Agent 提供的话术，或直接输入乙方回应。')
+const intervention = ref('')
+const reportVisible = ref(false)
+const talkBoard = ref<HTMLElement>()
+
+const currentScenario = computed(() => scenarios.value[scenarioIndex.value])
+const currentRound = computed(() => dialogueRounds.value.length)
+const activeAngle = computed(() => Math.max(...currentScenario.value.weights))
+const mainStatus = computed(() => {
+  const current = dialogueRounds.value.at(-1)
+  return current?.vendorReply ? '乙方已回应，等待甲方继续发难' : '等待乙方手动回应'
+})
+
+const riskClass = (risk: string) => {
+  if (risk === '推荐' || risk === '稳健') return 'green'
+  if (risk === '强硬') return 'red'
+  return 'warn'
 }
 
-const agentLabel = (agent: any) => {
-  const profile = agent.effective_runtime_profile
-  const profileName = profile?.profile_name || 'Legacy'
-  return `${agent.agent_name} / ${profileName}`
+const scrollToLatest = async () => {
+  await nextTick()
+  if (talkBoard.value) talkBoard.value.scrollTop = talkBoard.value.scrollHeight
 }
 
-const eventTitle = (event: any) => {
-  return event.agent_name || event.node_id || event.type || 'runtime'
+const buyerNext = () => {
+  const nextIndex = dialogueRounds.value.length % scenarios.value.length
+  scenarioIndex.value = nextIndex
+  dialogueRounds.value.push({
+    round: dialogueRounds.value.length + 1,
+    scenario: structuredClone(scenarios.value[nextIndex])
+  })
+  selectedOption.value = -1
+  replyDraft.value = '请选择右侧 Agent 提供的话术，或手动输入乙方回应。'
+  scrollToLatest()
 }
 
-const loadProjects = async () => {
-  const res = await dealWorkbenchApi.list('projects', { page: 1, limit: 100 })
-  projects.value = res.data || []
-  if (!selectedProjectId.value && projects.value.length) {
-    selectedProjectId.value = projects.value[0].id
-  }
+const selectOption = (option: TalkOption, index: number) => {
+  selectedOption.value = index
+  replyDraft.value = option.text
 }
 
-const loadWorkflowOptions = async () => {
-  const res = await getDealWorkflowOptionsApi()
-  workflowOptions.value = res.data || workflowOptions.value
-  seedRunConfig()
+const applyQuickIntervention = (value: string) => {
+  intervention.value = value
 }
 
-const seedRunConfig = () => {
-  if (seededRunConfig.value) return
-  runConfig.vendor_agent_ids = enabledVendorAgents.value.map((item) => item.id)
-  runConfig.buyer_agent_ids = enabledBuyerAgents.value.map((item) => item.id)
-  runConfig.review_agent_ids = enabledReviewAgents.value.map((item) => item.id)
-  seededRunConfig.value = true
-}
-
-const refreshSummary = async () => {
-  if (!selectedProjectId.value) {
-    summary.value = {}
+const rewriteOptions = () => {
+  const requirement = intervention.value.trim()
+  if (!requirement) {
+    ElMessage.warning('请先输入或选择干预要求')
     return
   }
-  const res = await getWorkbenchSummaryApi(selectedProjectId.value)
-  summary.value = res.data || {}
+
+  currentScenario.value.options = currentScenario.value.options.map((option, index) => ({
+    ...option,
+    title:
+      index === 0 && !option.title.includes('已修订') ? `${option.title}（已修订）` : option.title,
+    text: option.text.includes('【乙方操作者要求】')
+      ? option.text.replace(/【乙方操作者要求】[\s\S]*$/, `【乙方操作者要求】${requirement}`)
+      : `${option.text}\n\n【乙方操作者要求】${requirement}`
+  }))
+  selectedOption.value = 0
+  replyDraft.value = currentScenario.value.options[0].text
+  intervention.value = ''
+  ElMessage.success('候选话术已按干预要求改写')
 }
 
-const reload = async () => {
-  loading.value = true
-  try {
-    await Promise.all([loadProjects(), loadWorkflowOptions()])
-    await refreshSummary()
-  } finally {
-    loading.value = false
-  }
-}
-
-const createProject = async () => {
-  actionLoading.value = 'project'
-  try {
-    const res = await dealWorkbenchApi.create('projects', projectForm)
-    selectedProjectId.value = res.data?.id
-    ElMessage.success('项目已创建')
-    await reload()
-  } finally {
-    actionLoading.value = ''
-  }
-}
-
-const buildRunPayload = (type: RunType) => {
-  const payload: Record<string, any> = {
-    strict_config: runConfig.strict_config
-  }
-  if (runConfig.runtime_profile_id) {
-    payload.runtime_profile_id = runConfig.runtime_profile_id
-  }
-  if (type === 'assessment' && runConfig.vendor_agent_ids.length) {
-    payload.vendor_agent_ids = runConfig.vendor_agent_ids
-  }
-  if (type === 'pressure' && runConfig.buyer_agent_ids.length) {
-    payload.buyer_agent_ids = runConfig.buyer_agent_ids
-  }
-  if (type === 'report' && runConfig.review_agent_ids.length) {
-    payload.review_agent_ids = runConfig.review_agent_ids
-  }
-  return payload
-}
-
-const runAction = async (type: RunType) => {
-  if (!selectedProjectId.value) {
-    ElMessage.warning('请先创建或选择项目')
+const sendVendor = () => {
+  const latest = dialogueRounds.value.at(-1)
+  const text = replyDraft.value.trim()
+  if (!latest) return
+  if (!text || text.startsWith('请选择')) {
+    ElMessage.warning('请先选择或编辑乙方回应')
     return
   }
-  actionLoading.value = type
-  runtimeEvents.value = []
-  runtimeText.value = ''
-  const payload = buildRunPayload(type)
-  try {
-    if (type === 'assessment') {
-      const res = await runVendorAssessmentApi(selectedProjectId.value, payload)
-      captureRuntimeEvents(res.data?.events || [])
-      ElMessage.success('乙方初评已生成')
-      activeTab.value = 'assessment'
-    } else if (type === 'pressure') {
-      const res = await runPressureTestApi(selectedProjectId.value, payload)
-      captureRuntimeEvents(res.data?.events || [])
-      ElMessage.success('甲方压力测试已生成')
-      activeTab.value = 'pressure'
-    } else {
-      const res = await generateDecisionReportApi(selectedProjectId.value, payload)
-      captureRuntimeEvents(res.data?.events || [])
-      ElMessage.success('决策报告已生成')
-      activeTab.value = 'report'
-    }
-    await refreshSummary()
-  } finally {
-    actionLoading.value = ''
-  }
+  latest.vendorReply = text
+  ElMessage.success('乙方回应已进入谈判记录')
+  scrollToLatest()
 }
 
-const captureRuntimeEvents = (events: any[]) => {
-  runtimeEvents.value = events
-  runtimeText.value = events
-    .filter((event) => event.type === 'token' && event.content)
-    .map((event) => event.content)
-    .join('')
+const clearDraft = () => {
+  replyDraft.value = ''
+  selectedOption.value = -1
 }
 
-const runStreamAction = async (type: RunType) => {
-  if (!selectedProjectId.value) {
-    ElMessage.warning('请先创建或选择项目')
-    return
-  }
-  actionLoading.value = `stream-${type}`
-  runtimeEvents.value = []
-  runtimeText.value = ''
-  try {
-    await streamWorkbenchRunApi(selectedProjectId.value, type, buildRunPayload(type), (event) => {
-      runtimeEvents.value.push(event)
-      if (event.type === 'token' && event.content) {
-        runtimeText.value += event.content
-      }
-    })
-    await refreshSummary()
-  } finally {
-    actionLoading.value = ''
-  }
-}
-
-const saveIntervention = async () => {
-  if (!selectedProjectId.value) return ElMessage.warning('请先选择项目')
-  actionLoading.value = 'intervention'
-  try {
-    await addInterventionApi(selectedProjectId.value, interventionForm)
-    ElMessage.success('用户介入已记录')
-    await refreshSummary()
-  } finally {
-    actionLoading.value = ''
-  }
-}
-
-const saveRound = async () => {
-  if (!selectedProjectId.value) return ElMessage.warning('请先选择项目')
-  actionLoading.value = 'round'
-  try {
-    await addRoundApi(selectedProjectId.value, roundForm)
-    ElMessage.success('对抗回合已保存')
-    await refreshSummary()
-  } finally {
-    actionLoading.value = ''
-  }
-}
-
-onMounted(reload)
+buyerNext()
 </script>
 
 <template>
-  <ContentWrap>
-    <div v-loading="loading" class="deal-workbench">
-      <div class="workbench-header">
-        <div>
-          <div class="workbench-kicker">乙方项目接单与甲方对抗推演 Agent</div>
-          <h2>对抗工作台</h2>
-          <p>项目导入、乙方初评、甲方压力测试、用户介入、回合记录、沟通话术和决策报告集中处理。</p>
-        </div>
-        <div class="workbench-actions">
-          <ElSelect
-            v-model="selectedProjectId"
-            filterable
-            clearable
-            placeholder="选择项目"
-            class="project-select"
-            @change="refreshSummary"
+  <div class="workbench-page">
+    <header class="workbench-header">
+      <div class="brand">
+        <div class="logo">DW</div>
+        <div class="brand-copy">
+          <div class="brand-title">DealWarRoom｜乙方手动谈判预演台</div>
+          <div class="brand-sub"
+            >甲方阵营只做思考角度，正式发言由甲方代表总结；乙方话术由 Agent
+            提供，用户手动选择并发言</div
           >
-            <ElOption
-              v-for="project in projects"
-              :key="project.id"
-              :label="project.project_name"
-              :value="project.id"
-            />
-          </ElSelect>
-          <BaseButton
-            type="primary"
-            :loading="actionLoading === 'assessment'"
-            @click="runAction('assessment')"
-          >
-            运行初评
-          </BaseButton>
-          <BaseButton
-            type="primary"
-            :loading="actionLoading === 'pressure'"
-            @click="runAction('pressure')"
-          >
-            运行压力测试
-          </BaseButton>
-          <BaseButton
-            type="primary"
-            :loading="actionLoading === 'report'"
-            @click="runAction('report')"
-          >
-            生成决策报告
-          </BaseButton>
-          <BaseButton
-            :loading="actionLoading === 'stream-assessment'"
-            @click="runStreamAction('assessment')"
-          >
-            流式初评
-          </BaseButton>
-          <BaseButton
-            :loading="actionLoading === 'stream-pressure'"
-            @click="runStreamAction('pressure')"
-          >
-            流式压力
-          </BaseButton>
-          <BaseButton
-            :loading="actionLoading === 'stream-report'"
-            @click="runStreamAction('report')"
-          >
-            流式报告
-          </BaseButton>
         </div>
       </div>
-
-      <div v-if="selectedProject" class="project-strip">
-        <span class="project-name">{{ selectedProject.project_name }}</span>
-        <ElTag>{{ selectedProject.customer_name }}</ElTag>
-        <ElTag type="info">{{ selectedProject.project_stage }}</ElTag>
-        <span>报价 {{ selectedProject.expected_amount || '-' }}</span>
-        <span>周期 {{ selectedProject.expected_cycle_days || '-' }} 天</span>
+      <div class="top-meta">
+        <span class="pill">华东制造业 MES</span>
+        <span class="pill red">风险：高</span>
+        <span class="pill warn">第 {{ currentRound }} 轮</span>
+        <button type="button" @click="buyerNext">甲方继续发难</button>
+        <button type="button" class="primary" @click="reportVisible = true">生成谈判预案</button>
       </div>
+    </header>
 
-      <div class="run-config-panel">
-        <div class="run-config-title">Agent 运行配置</div>
-        <div class="run-config-grid">
-          <ElSelect
-            v-model="runConfig.vendor_agent_ids"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            filterable
-            placeholder="乙方顾问 Agent"
-          >
-            <ElOption
-              v-for="agent in enabledVendorAgents"
-              :key="agent.id"
-              :label="agentLabel(agent)"
-              :value="agent.id"
-            />
-          </ElSelect>
-          <ElSelect
-            v-model="runConfig.buyer_agent_ids"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            filterable
-            placeholder="甲方对抗 Agent"
-          >
-            <ElOption
-              v-for="agent in enabledBuyerAgents"
-              :key="agent.id"
-              :label="agentLabel(agent)"
-              :value="agent.id"
-            />
-          </ElSelect>
-          <ElSelect
-            v-model="runConfig.review_agent_ids"
-            multiple
-            collapse-tags
-            collapse-tags-tooltip
-            filterable
-            placeholder="裁判复盘 Agent"
-          >
-            <ElOption
-              v-for="agent in enabledReviewAgents"
-              :key="agent.id"
-              :label="agentLabel(agent)"
-              :value="agent.id"
-            />
-          </ElSelect>
-          <ElSelect
-            v-model="runConfig.runtime_profile_id"
-            clearable
-            filterable
-            placeholder="临时指定 Runtime Profile"
-          >
-            <ElOption
-              v-for="profile in enabledRuntimeProfiles"
-              :key="profile.id"
-              :label="`${profile.profile_name} / ${profile.agent_camp}`"
-              :value="profile.id"
-            />
-          </ElSelect>
-          <div class="strict-config">
-            <span>严格校验配置</span>
-            <ElSwitch v-model="runConfig.strict_config" />
+    <main class="workbench-grid">
+      <section class="panel left-think">
+        <div class="panel-hd"><span>甲方思考角度</span><span class="pill red">内部推演</span></div>
+        <div class="panel-bd">
+          <div class="thought-summary">
+            <h3>当前甲方综合意图</h3>
+            <p>{{ currentScenario.intent }}</p>
           </div>
-        </div>
-      </div>
-
-      <div v-if="runtimeEvents.length" class="runtime-panel">
-        <pre class="runtime-text">{{ runtimeText || '等待模型输出...' }}</pre>
-        <ElTimeline class="runtime-events">
-          <ElTimelineItem
-            v-for="event in runtimeEvents"
-            :key="`${event.run_code || event.run_id}-${event.sequence}`"
-            :timestamp="event.type"
+          <div
+            v-for="(angle, index) in currentScenario.angles"
+            :key="angleNames[index]"
+            class="angle"
+            :class="{ active: currentScenario.weights[index] === activeAngle }"
           >
-            <strong>{{ eventTitle(event) }}</strong>
-            <span class="event-detail">
-              {{ event.content || event.tool_code || event.message || event.sequence }}
-            </span>
-          </ElTimelineItem>
-        </ElTimeline>
-      </div>
-
-      <ElTabs v-model="activeTab" class="workbench-tabs">
-        <ElTabPane label="项目导入" name="project">
-          <div class="section-grid">
-            <div class="section-main">
-              <div class="form-grid">
-                <ElInput v-model="projectForm.project_name" placeholder="项目名称" />
-                <ElInput v-model="projectForm.customer_name" placeholder="甲方名称" />
-                <ElInput v-model="projectForm.customer_industry" placeholder="客户行业" />
-                <ElInput v-model="projectForm.customer_type" placeholder="客户类型" />
-                <ElInput v-model="projectForm.budget_range" placeholder="预算范围" />
-                <ElInputNumber
-                  v-model="projectForm.expected_amount"
-                  placeholder="乙方预期报价"
-                  class="full-input"
-                />
-                <ElInputNumber
-                  v-model="projectForm.expected_cycle_days"
-                  placeholder="预期周期天数"
-                  class="full-input"
-                />
-                <ElInput v-model="projectForm.source_channel" placeholder="来源渠道" />
-              </div>
-              <ElInput
-                v-model="projectForm.summary"
-                type="textarea"
-                :rows="4"
-                placeholder="项目背景、甲方目标、已知压力"
-              />
-              <div class="section-actions">
-                <BaseButton
-                  type="primary"
-                  :loading="actionLoading === 'project'"
-                  @click="createProject"
-                >
-                  新建项目
-                </BaseButton>
-              </div>
-            </div>
-            <div class="section-side">
-              <ElDescriptions :column="1" border>
-                <ElDescriptionsItem label="当前项目">
-                  {{ selectedProject?.project_name || '-' }}
-                </ElDescriptionsItem>
-                <ElDescriptionsItem label="甲方">
-                  {{ selectedProject?.customer_name || '-' }}
-                </ElDescriptionsItem>
-                <ElDescriptionsItem label="阶段">
-                  {{ selectedProject?.project_stage || '-' }}
-                </ElDescriptionsItem>
-                <ElDescriptionsItem label="摘要">
-                  {{ selectedProject?.summary || '-' }}
-                </ElDescriptionsItem>
-              </ElDescriptions>
-            </div>
-          </div>
-        </ElTabPane>
-
-        <ElTabPane label="乙方初评" name="assessment">
-          <pre class="json-panel">{{ compactJson(latest('assessments')) }}</pre>
-        </ElTabPane>
-
-        <ElTabPane label="甲方压力测试" name="pressure">
-          <pre class="json-panel">{{ compactJson(latest('pressureTests')) }}</pre>
-        </ElTabPane>
-
-        <ElTabPane label="用户介入面板" name="intervention">
-          <div class="section-grid">
-            <div class="section-main">
-              <div class="form-grid">
-                <ElInput v-model="interventionForm.intervention_type" placeholder="介入类型" />
-                <ElInput v-model="interventionForm.selected_strategy" placeholder="乙方策略" />
-              </div>
-              <ElInput
-                v-model="interventionForm.buyer_feedback"
-                type="textarea"
-                :rows="3"
-                placeholder="甲方新反馈"
-              />
-              <ElInput
-                v-model="interventionForm.baseline_changes_json"
-                type="textarea"
-                :rows="3"
-                placeholder="底线修改 JSON"
-              />
-              <ElInput
-                v-model="interventionForm.edited_reply"
-                type="textarea"
-                :rows="4"
-                placeholder="对外回复草稿"
-              />
-              <div class="section-actions">
-                <BaseButton
-                  type="primary"
-                  :loading="actionLoading === 'intervention'"
-                  @click="saveIntervention"
-                >
-                  保存介入
-                </BaseButton>
-              </div>
-            </div>
-            <div class="section-side">
-              <ElTimeline>
-                <ElTimelineItem
-                  v-for="item in summary.interventions || []"
-                  :key="item.id"
-                  :timestamp="item.create_datetime"
-                >
-                  {{ item.intervention_type }}：{{ item.selected_strategy || '-' }}
-                </ElTimelineItem>
-              </ElTimeline>
-            </div>
-          </div>
-        </ElTabPane>
-
-        <ElTabPane label="对抗回合记录" name="rounds">
-          <div class="section-grid">
-            <div class="section-main">
-              <div class="form-grid">
-                <ElInput v-model="roundForm.pressure_type" placeholder="压力类型" />
-                <ElInput v-model="roundForm.user_strategy" placeholder="用户策略" />
-                <ElInput v-model="roundForm.round_result" placeholder="回合结果" />
-              </div>
-              <ElInput
-                v-model="roundForm.buyer_action"
-                type="textarea"
-                :rows="3"
-                placeholder="甲方动作"
-              />
-              <ElInput
-                v-model="roundForm.advisor_suggestion_json"
-                type="textarea"
-                :rows="3"
-                placeholder="乙方顾问建议 JSON"
-              />
-              <ElInput
-                v-model="roundForm.external_reply"
-                type="textarea"
-                :rows="4"
-                placeholder="对外回复"
-              />
-              <div class="section-actions">
-                <BaseButton type="primary" :loading="actionLoading === 'round'" @click="saveRound">
-                  保存回合
-                </BaseButton>
-              </div>
-            </div>
-            <div class="section-side">
-              <ElTimeline>
-                <ElTimelineItem
-                  v-for="item in summary.rounds || []"
-                  :key="item.id"
-                  :timestamp="item.create_datetime"
-                >
-                  第 {{ item.round_no }} 轮 / {{ item.pressure_type }}：{{
-                    item.round_result || '-'
-                  }}
-                </ElTimelineItem>
-              </ElTimeline>
-            </div>
-          </div>
-        </ElTabPane>
-
-        <ElTabPane label="方案与底线管理" name="baseline">
-          <pre class="json-panel">{{ compactJson(latest('baseline')) }}</pre>
-        </ElTabPane>
-
-        <ElTabPane label="最终沟通话术" name="scripts">
-          <pre class="json-panel">{{ compactJson(latest('finalScripts')) }}</pre>
-        </ElTabPane>
-
-        <ElTabPane label="决策报告" name="report">
-          <pre class="json-panel">{{ compactJson(latest('decisionReports')) }}</pre>
-          <ElDivider />
-          <ElTimeline>
-            <ElTimelineItem
-              v-for="trace in summary.traces || []"
-              :key="trace.id"
-              :timestamp="trace.create_datetime"
+            <div class="angle-top"
+              ><div class="angle-icon">{{ angleMarks[index] }}</div
+              ><h4>{{ angleNames[index] }}</h4></div
             >
-              {{ trace.trace_type }}：{{ trace.summary }}
-            </ElTimelineItem>
-          </ElTimeline>
-        </ElTabPane>
-      </ElTabs>
-    </div>
-  </ContentWrap>
+            <p>{{ angle }}</p>
+            <div class="weight"
+              ><span :style="{ width: `${currentScenario.weights[index]}%` }"></span
+            ></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel main-talk">
+        <div class="panel-hd"
+          ><span>正式谈判对话区</span><span class="pill purple">{{ mainStatus }}</span></div
+        >
+        <div class="stage-body">
+          <div class="scene-strip">
+            <div
+              v-for="(scene, index) in scenes"
+              :key="scene"
+              class="scene"
+              :class="{ done: index === 0, on: index === 1 }"
+            >
+              {{ index + 1 }} {{ scene }}
+            </div>
+          </div>
+          <div ref="talkBoard" class="talk-board">
+            <div class="lane-title">
+              <div class="buyer-head"><span class="head-dot">甲</span>甲方正式发言</div>
+              <div class="vendor-head"
+                ><span class="head-dot">乙</span>乙方正式发言（用户手动）</div
+              >
+            </div>
+            <div
+              v-for="item in dialogueRounds"
+              :key="item.round"
+              class="dialog-row"
+              :class="{ 'current-row': item.round === currentRound }"
+            >
+              <div class="round-tag">第 {{ item.round }} 轮</div>
+              <div class="slot">
+                <div class="official-card buyer">
+                  <div class="card-top">
+                    <div class="identity"
+                      ><span class="id-badge buyer">甲</span>甲方代表 · 汇总发言</div
+                    >
+                    <span class="time">{{ item.scenario.tags.join(' / ') }}</span>
+                  </div>
+                  <p>{{ item.scenario.buyer }}</p>
+                  <div class="tags"
+                    ><span v-for="tag in item.scenario.tags" :key="tag" class="tag-mini red">{{
+                      tag
+                    }}</span></div
+                  >
+                </div>
+              </div>
+              <div class="slot">
+                <div v-if="item.vendorReply" class="official-card vendor">
+                  <div class="card-top">
+                    <div class="identity"
+                      ><span class="id-badge vendor">乙</span>乙方正式回应 · 用户手动发言</div
+                    >
+                    <span class="time">已发出</span>
+                  </div>
+                  <p>{{ item.vendorReply }}</p>
+                  <div class="tags"
+                    ><span
+                      v-for="tag in ['用户确认', '正式回应', '进入记录']"
+                      :key="tag"
+                      class="tag-mini blue"
+                      >{{ tag }}</span
+                    ></div
+                  >
+                </div>
+                <div v-else class="official-card empty">等待乙方选择话术并手动发言</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel right-options">
+        <div class="panel-hd"
+          ><span>乙方 Agent 话术库</span><span class="pill green">候选话术</span></div
+        >
+        <div class="panel-bd">
+          <div class="option-intro">
+            <h3>Agent 只提供话术，不自动替乙方发言</h3>
+            <p>你需要选择、编辑并点击“作为乙方发言”，才会进入正式谈判记录。</p>
+          </div>
+          <button
+            v-for="(option, index) in currentScenario.options"
+            :key="option.title"
+            type="button"
+            class="option-card"
+            :class="{ selected: selectedOption === index }"
+            @click="selectOption(option, index)"
+          >
+            <span class="option-head"
+              ><strong>{{ option.title }}</strong
+              ><span class="pill" :class="riskClass(option.risk)">{{ option.risk }}</span></span
+            >
+            <span class="option-copy">{{ option.text }}</span>
+            <span class="option-meta"
+              ><span v-for="meta in option.meta" :key="meta" class="meta-pill">{{
+                meta
+              }}</span></span
+            >
+          </button>
+          <div class="agent-advice">
+            <h4>多角度提醒</h4>
+            <ul
+              ><li v-for="tip in currentScenario.tips" :key="tip">{{ tip }}</li></ul
+            >
+          </div>
+        </div>
+      </section>
+
+      <section class="panel operator">
+        <div class="panel-hd"
+          ><span>乙方操作者发言台</span><span class="pill">你代表乙方发言</span></div
+        >
+        <div class="operator-body">
+          <div class="draft-area">
+            <label for="replyDraft">当前选择的话术草稿，可手动编辑</label>
+            <textarea id="replyDraft" v-model="replyDraft"></textarea>
+          </div>
+          <div class="intervene-area">
+            <label for="intervention">你的干预要求，会用于改写候选话术</label>
+            <textarea
+              id="intervention"
+              v-model="intervention"
+              placeholder="例如：甲方是战略客户，语气柔和；但报价不能低于 120 万，90 天只能做 MVP。"
+            ></textarea>
+            <div class="quick">
+              <button
+                v-for="item in quickInterventions"
+                :key="item.label"
+                type="button"
+                @click="applyQuickIntervention(item.value)"
+                >{{ item.label }}</button
+              >
+            </div>
+          </div>
+          <div class="action-area">
+            <button type="button" class="primary" @click="rewriteOptions">按干预改写话术</button>
+            <button type="button" class="green" @click="sendVendor">作为乙方发言</button>
+            <button type="button" @click="buyerNext">甲方继续发难</button>
+            <button type="button" class="danger" @click="clearDraft">清空草稿</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <ElDialog v-model="reportVisible" title="谈判预案报告草稿" width="780px" align-center>
+      <div class="report-copy">
+        <p><strong>接单建议：</strong>有条件接受。</p>
+        <p
+          ><strong>核心机制：</strong
+          >甲方多角度只作为内部压力源，最后由“甲方代表”总结成正式发言；乙方话术由 Agent
+          生成候选，必须由用户选择或编辑后手动发出。</p
+        >
+        <p
+          ><strong>主线策略：</strong
+          >不单独降价，把甲方预算、周期、范围、付款、验收压力转化为范围拆分、分期交付、首付款提升和验收量化。</p
+        >
+      </div>
+    </ElDialog>
+  </div>
 </template>
 
 <style scoped lang="less">
-.deal-workbench {
-  min-height: 620px;
+.workbench-page {
+  --bg: #f3f6fb;
+  --card: #fff;
+  --line: #e4eaf5;
+  --text: #172033;
+  --muted: #667085;
+  --blue: #2f6bff;
+  --blue-soft: #eef4ff;
+  --blue-line: #bdd0ff;
+  --red: #e5484d;
+  --red-soft: #fff1f1;
+  --red-line: #ffc9c9;
+  --green: #16a34a;
+  --green-soft: #ecfdf3;
+  --orange-soft: #fff7e6;
+  --purple: #7c3aed;
+  --purple-soft: #f4efff;
+  min-width: 1160px;
+  height: calc(100vh - 86px);
+  min-height: 760px;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  letter-spacing: 0;
 }
-
+* {
+  box-sizing: border-box;
+}
 .workbench-header {
+  height: 70px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 14px;
-
-  h2 {
-    margin: 2px 0 6px;
-    font-size: 22px;
-    font-weight: 700;
-  }
-
-  p {
-    margin: 0;
-    color: var(--el-text-color-secondary);
-    line-height: 1.5;
-  }
+  gap: 20px;
+  padding: 0 22px;
 }
-
-.workbench-kicker {
-  color: var(--el-color-primary);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.workbench-actions {
+.brand {
   display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 430px;
+}
+.logo {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #2f6bff, #7c3aed);
+  color: #fff;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px rgba(47, 107, 255, 0.28);
+}
+.brand-title {
+  font-size: 18px;
+  font-weight: 800;
+}
+.brand-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.top-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
-
-.project-select {
-  width: 280px;
-}
-
-.project-strip,
-.run-config-panel {
-  margin-bottom: 12px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
-}
-
-.project-strip {
-  display: flex;
-  gap: 10px;
+.pill {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  padding: 10px 12px;
-}
-
-.project-name {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: #2459d6;
+  font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
 }
-
-.run-config-panel {
+.pill.red {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.pill.warn {
+  background: var(--orange-soft);
+  color: #b45309;
+}
+.pill.green {
+  background: var(--green-soft);
+  color: var(--green);
+}
+.pill.purple {
+  background: var(--purple-soft);
+  color: var(--purple);
+}
+button {
+  border: 1px solid #d8deea;
+  background: #fff;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    transform 0.16s,
+    box-shadow 0.16s,
+    border-color 0.16s;
+}
+button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(16, 24, 40, 0.08);
+}
+.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+.danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+.green {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.workbench-grid {
+  height: calc(100% - 70px);
+  min-height: 690px;
+  display: grid;
+  grid-template-columns: 260px minmax(620px, 1fr) 340px;
+  grid-template-rows: minmax(430px, 1fr) 222px;
+  gap: 12px;
   padding: 12px;
 }
-
-.run-config-title {
+.panel {
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 12px 34px rgba(16, 24, 40, 0.06);
+}
+.panel-hd {
+  height: 52px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 800;
+}
+.panel-bd {
+  height: calc(100% - 52px);
+  overflow: auto;
+  padding: 14px;
+}
+.left-think {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.main-talk {
+  grid-column: 2;
+  grid-row: 1;
+}
+.right-options {
+  grid-column: 3;
+  grid-row: 1;
+}
+.operator {
+  grid-column: 2 / span 2;
+  grid-row: 2;
+}
+.thought-summary {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--red-line);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fff7f7, #fff);
+}
+.thought-summary h3 {
+  margin: 0 0 8px;
+  color: var(--red);
+  font-size: 14px;
+}
+.thought-summary p {
+  margin: 0;
+  color: #7f1d1d;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.angle {
   margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcff;
+  transition: 0.2s;
+}
+.angle.active {
+  border-color: var(--red-line);
+  background: #fff7f7;
+  box-shadow: 0 8px 20px rgba(229, 72, 77, 0.06);
+}
+.angle-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+.angle-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.angle:nth-child(odd) .angle-icon {
+  background: var(--orange-soft);
+  color: #b45309;
+}
+.angle h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.angle p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.weight {
+  height: 7px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f1f3f8;
+}
+.weight span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--red), #f59e0b);
+  transition: width 0.25s;
+}
+.stage-body {
+  height: calc(100% - 52px);
+  display: grid;
+  grid-template-rows: 64px 1fr;
+  min-height: 0;
+}
+.scene-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #fbfcff;
+}
+.scene {
+  flex: 1;
+  padding: 9px 8px;
+  border: 1px solid #e4e9f3;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.scene.on {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 800;
+}
+.scene.done {
+  border-color: #bbf7d0;
+  background: #f6fff8;
+  color: var(--green);
+}
+.talk-board {
+  height: 100%;
+  overflow: auto;
+  padding: 18px 20px 22px;
+  background: linear-gradient(
+      90deg,
+      rgba(229, 72, 77, 0.045) 0 49.7%,
+      rgba(47, 107, 255, 0.05) 49.7% 100%
+    ),
+    radial-gradient(circle at 50% 0%, rgba(47, 107, 255, 0.08), transparent 28%), #fbfcff;
+}
+.lane-title {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.lane-title > div {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 18px rgba(16, 24, 40, 0.05);
+  font-size: 14px;
+  font-weight: 800;
+}
+.lane-title .buyer-head {
+  color: var(--red);
+  border-color: var(--red-line);
+  background: rgba(255, 241, 241, 0.94);
+}
+.lane-title .vendor-head {
+  color: var(--blue);
+  border-color: var(--blue-line);
+  background: rgba(238, 244, 255, 0.94);
+}
+.head-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dialog-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+  animation: rise 0.24s ease;
+}
+.dialog-row::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: -18px;
+  width: 1px;
+  background: #dbe3f0;
+}
+.round-tag {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+.slot {
+  position: relative;
+  z-index: 1;
+  min-height: 128px;
+}
+.official-card {
+  min-height: 128px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.05);
+}
+.official-card.empty {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.58);
+  color: #98a2b3;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.official-card.buyer {
+  border-color: var(--red-line);
+  border-left: 6px solid var(--red);
+  background: linear-gradient(180deg, #fff7f7, #fff);
+}
+.official-card.vendor {
+  border-color: var(--blue-line);
+  border-left: 6px solid var(--blue);
+  background: linear-gradient(180deg, #f7faff, #fff);
+}
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.id-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.id-badge.buyer {
+  background: var(--red);
+}
+.id-badge.vendor {
+  background: var(--blue);
+}
+.time {
+  color: var(--muted);
+  font-size: 11px;
   font-weight: 700;
 }
-
-.run-config-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  align-items: center;
-}
-
-.strict-config {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  color: var(--el-text-color-secondary);
-}
-
-.workbench-tabs {
-  margin-top: 6px;
-}
-
-.runtime-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: 14px;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
-}
-
-.runtime-text {
-  min-height: 120px;
+.official-card p {
   margin: 0;
   white-space: pre-wrap;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.62;
 }
-
-.runtime-events {
-  max-height: 220px;
-  overflow: auto;
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
 }
-
-.event-detail {
-  margin-left: 6px;
-  color: var(--el-text-color-secondary);
+.tag-mini,
+.meta-pill {
+  padding: 4px 7px;
+  border: 1px solid #edf0f5;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475467;
+  font-size: 11px;
+  font-weight: 700;
 }
-
-.section-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 16px;
-  align-items: flex-start;
+.tag-mini.red {
+  border-color: var(--red-line);
+  background: var(--red-soft);
+  color: var(--red);
 }
-
-.section-main,
-.section-side {
-  min-width: 0;
+.tag-mini.blue {
+  border-color: var(--blue-line);
+  background: var(--blue-soft);
+  color: var(--blue);
 }
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+.option-intro {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--blue-line);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f7faff, #fff);
+}
+.option-intro h3 {
+  margin: 0 0 8px;
+  color: var(--blue);
+  font-size: 14px;
+}
+.option-intro p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.option-card {
+  width: 100%;
+  display: block;
   margin-bottom: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  text-align: left;
 }
-
-.full-input {
+.option-card.selected {
+  border-color: var(--blue);
+  background: #f8fbff;
+  box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.08);
+}
+.option-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.option-head strong {
+  font-size: 14px;
+}
+.option-copy {
+  display: block;
+  color: #475467;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.option-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.agent-advice {
+  margin-top: 12px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcff;
+}
+.agent-advice h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.agent-advice ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.operator-body {
+  height: calc(100% - 52px);
+  display: grid;
+  grid-template-columns: minmax(390px, 1.15fr) minmax(320px, 0.85fr) 160px;
+}
+.draft-area,
+.intervene-area,
+.action-area {
+  padding: 14px;
+}
+.draft-area,
+.intervene-area {
+  border-right: 1px solid var(--line);
+}
+.action-area {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+.action-area button {
   width: 100%;
 }
-
-.section-actions {
-  margin-top: 12px;
+.operator label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+.operator textarea {
+  width: 100%;
+  resize: none;
+  border: 1px solid #d8deea;
+  border-radius: 8px;
+  padding: 10px 11px;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.operator textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.08);
+}
+#replyDraft {
+  height: 120px;
+}
+#intervention {
+  height: 72px;
+}
+.quick {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
 }
-
-.json-panel {
-  min-height: 220px;
-  margin: 0;
-  padding: 14px;
-  overflow: auto;
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
-  color: var(--el-text-color-primary);
-  line-height: 1.6;
-  white-space: pre-wrap;
+.quick button {
+  padding: 6px 8px;
+  font-size: 12px;
 }
-
-@media (max-width: 1100px) {
-  .run-config-grid {
-    grid-template-columns: 1fr;
+.report-copy {
+  color: #344054;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.report-copy p {
+  margin: 0 0 12px;
+}
+.report-copy p:last-child {
+  margin-bottom: 0;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
-
-@media (max-width: 960px) {
-  .workbench-header,
-  .runtime-panel,
-  .section-grid {
-    display: block;
+@media (max-width: 1500px) {
+  .workbench-grid {
+    grid-template-columns: 230px minmax(560px, 1fr) 310px;
   }
-
-  .workbench-actions,
-  .project-select {
-    width: 100%;
-    margin-top: 10px;
+  .brand-sub {
+    max-width: 620px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-
-  .form-grid {
-    grid-template-columns: 1fr;
+  .operator-body {
+    grid-template-columns: minmax(340px, 1fr) minmax(290px, 0.8fr) 150px;
   }
-
-  .section-side,
-  .runtime-events {
-    margin-top: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 </style>
