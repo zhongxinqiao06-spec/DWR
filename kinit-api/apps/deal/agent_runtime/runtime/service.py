@@ -1,11 +1,14 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncGenerator
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 from redis.asyncio import Redis
@@ -20,6 +23,7 @@ from apps.deal.agent_runtime.rag import RagService
 from apps.deal.agent_runtime.skills import SkillDagService
 from apps.deal.common.services import DealCrudService
 from apps.deal.workbench import models as workbench_models
+from core.database import session_factory
 
 
 @dataclass
@@ -187,7 +191,25 @@ class DealAgentRuntime:
             )
 
             agent_outputs: list[dict[str, Any]] = []
-            for agent in agent_bindings:
+            primary_agent, child_agents = self._split_parallel_agents(scenario, agent_bindings)
+            if child_agents and self._parallel_children_enabled(scenario, payload, primary_agent):
+                async for runtime_event in self._stream_parallel_child_agents(
+                    scenario=scenario,
+                    project_id=project_id,
+                    payload=payload,
+                    task_id=task.id,
+                    run_code=run_code,
+                    child_agents=child_agents,
+                    emit=emit,
+                    agent_outputs=agent_outputs,
+                    stream_enabled=stream_enabled,
+                ):
+                    yield runtime_event
+                sequential_agents = [primary_agent] if primary_agent else []
+            else:
+                sequential_agents = agent_bindings
+
+            for agent in sequential_agents:
                 yield await emit("agent_started", payload_json={"scenario": scenario}, agent=agent)
                 agent_output: dict[str, Any] | None = None
                 agent_payload = payload
@@ -225,6 +247,8 @@ class DealAgentRuntime:
                 "agent_count": len(agent_outputs),
                 "agent_outputs": agent_outputs,
             }
+            await self.db.flush()
+            await self.db.refresh(task)
             run_data = DealCrudService.serialize(task)
             done_event = await emit("done", payload_json={"output": output, "run": run_data})
             yield done_event
@@ -232,9 +256,236 @@ class DealAgentRuntime:
             task.task_status = "failed"
             task.error_message = str(exc)
             task.finished_at = datetime.now()
+            await self.db.flush()
+            await self.db.refresh(task)
             run_data = DealCrudService.serialize(task)
             error_event = await emit("error", payload_json={"message": str(exc), "trace_id": run_code, "run": run_data})
             yield error_event
+
+    @staticmethod
+    def _split_parallel_agents(
+        scenario: str,
+        agent_bindings: list[AgentBinding],
+    ) -> tuple[AgentBinding | None, list[AgentBinding]]:
+        if scenario not in {"vendor_assessment", "pressure_test"}:
+            return None, []
+        primary_agent = next((agent for agent in agent_bindings if agent.is_primary == 1), None)
+        if primary_agent is None:
+            return None, []
+        return primary_agent, [agent for agent in agent_bindings if agent is not primary_agent]
+
+    @staticmethod
+    def _parallel_children_enabled(
+        scenario: str,
+        payload: dict[str, Any],
+        primary_agent: AgentBinding | None,
+    ) -> bool:
+        if scenario not in {"vendor_assessment", "pressure_test"} or primary_agent is None:
+            return False
+        return payload.get("parallel_agents", True) is not False
+
+    async def _stream_parallel_child_agents(
+        self,
+        scenario: str,
+        project_id: int,
+        payload: dict[str, Any],
+        task_id: int,
+        run_code: str,
+        child_agents: list[AgentBinding],
+        emit,
+        agent_outputs: list[dict[str, Any]],
+        stream_enabled: bool = True,
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        del stream_enabled
+        event_queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        output_by_key: dict[str, dict[str, Any]] = {}
+        max_parallel = self._parallel_agent_limit(payload, len(child_agents))
+        semaphore = asyncio.Semaphore(max_parallel)
+
+        async def run_child_agent(agent: AgentBinding) -> None:
+            async with semaphore:
+                try:
+                    output = await self._execute_child_agent_isolated(
+                        project_id=project_id,
+                        scenario=scenario,
+                        payload=payload,
+                        task_id=task_id,
+                        run_code=run_code,
+                        agent=agent,
+                        event_queue=event_queue,
+                    )
+                    await event_queue.put({"kind": "output", "agent": agent, "output": output})
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    await event_queue.put({"kind": "error", "agent": agent, "error": str(exc)})
+
+        for agent in child_agents:
+            yield await emit(
+                "agent_started",
+                payload_json={"scenario": scenario, "parallel": True, "parallel_limit": max_parallel},
+                agent=agent,
+            )
+
+        tasks = [asyncio.create_task(run_child_agent(agent)) for agent in child_agents]
+        remaining = len(tasks)
+        try:
+            while remaining:
+                item = await event_queue.get()
+                kind = item.get("kind")
+                if kind == "event":
+                    yield await self._emit_queued_runtime_event(item["event"], emit)
+                elif kind == "output":
+                    remaining -= 1
+                    agent = item["agent"]
+                    output = item["output"]
+                    output_by_key[self._agent_output_key(agent)] = output
+                    yield await emit("agent_done", payload_json={"output": output, "parallel": True}, agent=agent)
+                elif kind == "error":
+                    remaining -= 1
+                    agent = item["agent"]
+                    for task in tasks:
+                        if not task.done():
+                            task.cancel()
+                    raise ValueError(f"{agent.agent_name} parallel execution failed: {item.get('error')}")
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
+
+        for agent in child_agents:
+            output = output_by_key.get(self._agent_output_key(agent))
+            if output is None:
+                raise ValueError(f"{agent.agent_name} did not produce a runtime output")
+            agent_outputs.append(output)
+
+    async def _execute_child_agent_isolated(
+        self,
+        project_id: int,
+        scenario: str,
+        payload: dict[str, Any],
+        task_id: int,
+        run_code: str,
+        agent: AgentBinding,
+        event_queue: asyncio.Queue[dict[str, Any]],
+    ) -> dict[str, Any]:
+        async with session_factory() as session:
+            async with session.begin():
+                runtime = DealAgentRuntime(session, self.redis)
+                project = await session.get(workbench_models.DealOpportunityProject, project_id)
+                if project is None or project.is_delete:
+                    raise ValueError("Project does not exist")
+                child_agent = self._agent_binding_snapshot(agent)
+                task_ref = SimpleNamespace(id=task_id)
+
+                async def queue_emit(
+                    event_type: str,
+                    node_id: str | None = None,
+                    content: str | None = None,
+                    payload_json: dict[str, Any] | list[Any] | None = None,
+                    agent: AgentBinding | None = None,
+                ) -> dict[str, Any]:
+                    event_payload: dict[str, Any] | list[Any] | None = payload_json
+                    if agent:
+                        if isinstance(event_payload, dict):
+                            event_payload = {**agent.event_payload(), **event_payload}
+                        elif event_payload is None:
+                            event_payload = agent.event_payload()
+                        else:
+                            event_payload = {**agent.event_payload(), "payload": event_payload}
+                    data = {
+                        "type": event_type,
+                        "run_id": task_id,
+                        "run_code": run_code,
+                        "node_id": node_id,
+                        "content": content,
+                    }
+                    if isinstance(event_payload, dict):
+                        data.update(event_payload)
+                    elif event_payload is not None:
+                        data["payload"] = event_payload
+                    await event_queue.put({"kind": "event", "event": data})
+                    return data
+
+                agent_output: dict[str, Any] | None = None
+                async for runtime_event in runtime._execute_agent(
+                    project=project,
+                    scenario=scenario,
+                    payload=payload,
+                    task=task_ref,
+                    run_code=run_code,
+                    agent=child_agent,
+                    emit=queue_emit,
+                ):
+                    if runtime_event.get("__agent_output__"):
+                        agent_output = runtime_event["__agent_output__"]
+                if agent_output is None:
+                    raise ValueError(f"{agent.agent_name} did not produce a runtime output")
+                return agent_output
+
+    @staticmethod
+    async def _emit_queued_runtime_event(data: dict[str, Any], emit) -> dict[str, Any]:
+        event_type = data.get("type")
+        payload_json = {
+            key: value
+            for key, value in data.items()
+            if key not in {"type", "run_id", "run_code", "node_id", "content", "sequence"}
+        }
+        return await emit(
+            event_type,
+            node_id=data.get("node_id"),
+            content=data.get("content"),
+            payload_json=payload_json or None,
+        )
+
+    @staticmethod
+    def _parallel_agent_limit(payload: dict[str, Any], agent_count: int) -> int:
+        raw_limit = payload.get("max_parallel_agents") or 4
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            limit = 4
+        return max(1, min(limit, max(agent_count, 1)))
+
+    @staticmethod
+    def _agent_output_key(agent: AgentBinding) -> str:
+        return str(agent.agent_id if agent.agent_id is not None else id(agent))
+
+    @staticmethod
+    def _agent_binding_snapshot(agent: AgentBinding) -> AgentBinding:
+        return AgentBinding(
+            agent_id=agent.agent_id,
+            agent_name=agent.agent_name,
+            agent_type=agent.agent_type,
+            advisor_type=agent.advisor_type,
+            camp=agent.camp,
+            agent_payload=agent.agent_payload,
+            runtime_profile=DealAgentRuntime._runtime_profile_snapshot(agent.runtime_profile),
+            runtime_profile_source=agent.runtime_profile_source,
+            is_primary=agent.is_primary,
+        )
+
+    @staticmethod
+    def _runtime_profile_snapshot(
+        profile: EffectiveRuntimeProfile | agent_models.DealAgentRuntimeProfile,
+    ) -> EffectiveRuntimeProfile:
+        return EffectiveRuntimeProfile(
+            id=getattr(profile, "id", None),
+            profile_code=getattr(profile, "profile_code", "") or "",
+            profile_name=getattr(profile, "profile_name", "") or "",
+            agent_camp=getattr(profile, "agent_camp", "") or "",
+            model_param_id=getattr(profile, "model_param_id", None),
+            prompt_template_id=getattr(profile, "prompt_template_id", None),
+            output_schema_id=getattr(profile, "output_schema_id", None),
+            skill_dag_id=getattr(profile, "skill_dag_id", None),
+            rag_profile_id=getattr(profile, "rag_profile_id", None),
+            mcp_policy_id=getattr(profile, "mcp_policy_id", None),
+            runtime_config_json=getattr(profile, "runtime_config_json", None),
+            enabled=getattr(profile, "enabled", 1) or 1,
+        )
 
     async def _execute_agent(
         self,
@@ -884,6 +1135,15 @@ class DealAgentRuntime:
                 or primary_output.get("executive")
                 or primary_output.get("assessment")
             )
+            result["vendor_checklist"] = self._vendor_checklist(result)
+            result["recommended_reply"] = self._vendor_recommended_reply(project, payload, result)
+            result["bottom_lines"] = self._vendor_bottom_lines(result)
+            result["concession_path"] = [
+                {"step": 1, "give": "小幅价格或周期让步", "exchange": "同步收敛一期范围"},
+                {"step": 2, "give": "增加资源投入", "exchange": "甲方确认接口人、验收口径和付款节点"},
+            ]
+            result["risk_redlines"] = self._vendor_risk_redlines(result)
+            result["approval_required"] = True
             return result
 
         if scenario == "pressure_test":
@@ -892,6 +1152,9 @@ class DealAgentRuntime:
             primary["agent_outputs"] = agent_outputs
             primary["primary_agent"] = self._agent_summary(primary_item)
             primary["primary_action"] = primary.get("buyer_action") or primary.get("pressure_level")
+            primary["buyer_message"] = primary.get("buyer_message") or primary.get("buyer_action") or self._buyer_message(project, payload)
+            primary["buyer_stance"] = primary.get("buyer_stance") or self._buyer_stance(primary, payload)
+            primary["acceptance_conditions"] = primary.get("acceptance_conditions") or []
             return primary
 
         if scenario == "decision_report":
@@ -900,9 +1163,150 @@ class DealAgentRuntime:
             primary["agent_outputs"] = agent_outputs
             primary["primary_agent"] = self._agent_summary(primary_item)
             primary["primary_decision"] = primary.get("decision")
+            primary["final_result"] = primary.get("final_result") or primary.get("decision")
             return primary
 
         return {"agent_outputs": agent_outputs, "payload": payload}
+
+    @staticmethod
+    def _vendor_checklist(result: dict[str, Any]) -> list[str]:
+        return [
+            f"技术边界：{result.get('technical')}",
+            f"交付边界：{result.get('delivery')}",
+            f"财务底线：{result.get('finance')}",
+            f"法务红线：{result.get('legal')}",
+            f"销售策略：{result.get('sales')}",
+            f"主 Agent 判断：{result.get('primary_decision')}",
+        ]
+
+    @staticmethod
+    def _vendor_bottom_lines(result: dict[str, Any]) -> list[str]:
+        finance = result.get("finance") or {}
+        delivery = result.get("delivery") or {}
+        return [
+            finance.get("suggestion") if isinstance(finance, dict) else "报价不得低于成本和毛利底线",
+            delivery.get("risk") if isinstance(delivery, dict) else "周期压缩必须同步收敛范围",
+            "付款、验收、范围三类条件必须写入正式沟通",
+        ]
+
+    @staticmethod
+    def _vendor_risk_redlines(result: dict[str, Any]) -> list[str]:
+        legal = result.get("legal") or {}
+        if isinstance(legal, dict) and legal.get("redlines"):
+            return legal["redlines"]
+        return ["无限责任", "主观验收", "大额尾款长期账期", "免费扩范围"]
+
+    @staticmethod
+    def _vendor_recommended_reply(
+        project: workbench_models.DealOpportunityProject,
+        payload: dict[str, Any],
+        result: dict[str, Any],
+    ) -> str:
+        instruction = payload.get("user_instruction")
+        buyer_message = (
+            payload.get("latest_buyer_message")
+            or payload.get("buyer_feedback")
+            or DealAgentRuntime._latest_conversation_content(payload, "buyer")
+            or ""
+        )
+        previous_vendor_reply = payload.get("previous_vendor_reply") or DealAgentRuntime._latest_conversation_content(payload, "vendor")
+        phase = payload.get("phase")
+        if buyer_message and (phase in {"vendor_response", "vendor_revision"} or previous_vendor_reply):
+            pressure_focus = DealAgentRuntime._buyer_pressure_focus(buyer_message)
+            response_parts = [
+                f"感谢贵方本轮反馈。针对贵方提出的{pressure_focus}，乙方可以继续配合细化方案，但需要把让步和边界同步写清。",
+            ]
+            if "报价" in pressure_focus or "价格" in pressure_focus:
+                response_parts.append("关于报价，乙方可以拆分成本构成和交付投入说明；如需总价下探，需要同步收敛一期范围、降低非核心报表或接口深度，或调整付款节点。")
+            if "周期" in pressure_focus:
+                response_parts.append("关于周期，乙方可以优先保障 MVP 或核心链路上线；完整一期范围若仍要求压缩周期，需要贵方提供接口人、测试环境、ERP 配合窗口和快速确认机制。")
+            if "范围" in pressure_focus:
+                response_parts.append("关于范围，乙方建议先冻结一期清单，移动端、扩展报表、额外接口或新增流程可作为二期或变更项评估。")
+            if "验收" in pressure_focus or "付款" in pressure_focus:
+                response_parts.append("关于验收和付款，建议采用里程碑验收与分阶段付款，验收标准以功能清单、测试用例和缺陷等级为准，避免主观口径影响交付闭环。")
+            response_parts.append("乙方愿意继续推进，但价格、周期、范围、验收、付款五类条件需要成组调整，避免单方面扩大乙方交付风险。")
+            if previous_vendor_reply:
+                response_parts.append("基于上一轮乙方回复，我们本轮重点补充回应贵方压力点，不再重复初始项目资料。")
+            if instruction:
+                response_parts.append(f"同时结合乙方内部要求：{instruction}")
+            return "\n\n".join(response_parts)
+        project_name = project.project_name or "该项目"
+        base = (
+            f"感谢贵方对{project_name}需求的说明。乙方可以继续推进方案和报价细化，"
+            "但需要先确认一期范围、交付周期、验收标准和付款节点。"
+            "如需价格或周期让步，我们建议同步调整范围边界或付款条件，确保交付质量和双方责任清晰。"
+        )
+        if instruction:
+            return f"{base}\n\n已结合乙方内部要求：{instruction}"
+        primary = result.get("primary_decision")
+        return f"{base}\n\n乙方内部主 Agent 判断：{primary}" if primary else base
+
+    @staticmethod
+    def _latest_conversation_content(payload: dict[str, Any], camp: str) -> str:
+        conversation = payload.get("conversation") or []
+        if not isinstance(conversation, list):
+            return ""
+        for item in reversed(conversation):
+            if isinstance(item, dict) and item.get("camp") == camp and item.get("content"):
+                return str(item["content"])
+        return ""
+
+    @staticmethod
+    def _buyer_pressure_focus(message: str) -> str:
+        focus: list[str] = []
+        unicode_rules = [
+            ("\u62a5\u4ef7/\u4ef7\u683c", ["\u62a5\u4ef7", "\u4ef7\u683c", "\u964d\u4ef7", "\u9884\u7b97", "\u8d39\u7528", "\u6210\u672c", "\u4fbf\u5b9c"]),
+            ("\u5468\u671f", ["\u5468\u671f", "\u5de5\u671f", "\u4e0a\u7ebf", "\u4ea4\u4ed8\u65f6\u95f4", "\u538b\u7f29", "\u5ef6\u671f"]),
+            ("\u8303\u56f4", ["\u8303\u56f4", "\u8fb9\u754c", "\u65b0\u589e", "\u5305\u542b", "\u63a5\u53e3", "\u62a5\u8868", "\u79fb\u52a8\u7aef", "\u6269\u5c55"]),
+            ("\u9a8c\u6536", ["\u9a8c\u6536", "\u6d4b\u8bd5", "\u901a\u8fc7", "\u7f3a\u9677", "\u6807\u51c6"]),
+            ("\u4ed8\u6b3e", ["\u4ed8\u6b3e", "\u8d26\u671f", "\u5c3e\u6b3e", "\u9996\u4ed8\u6b3e", "\u56de\u6b3e"]),
+            ("\u62a5\u4ef7\u8d28\u7591", ["\u4f9d\u636e", "\u89e3\u91ca", "\u4e3a\u4ec0\u4e48", "\u8d28\u7591", "\u540c\u7c7b", "\u4f9b\u5e94\u5546"]),
+        ]
+        for label, keywords in unicode_rules:
+            if any(keyword in message for keyword in keywords):
+                focus.append(label)
+        if focus:
+            return "\u3001".join(focus)
+        rules = [
+            ("报价/价格", ["报价", "价格", "降价", "预算", "费用", "成本", "便宜"]),
+            ("周期", ["周期", "工期", "上线", "交付时间", "压缩", "延期"]),
+            ("范围", ["范围", "边界", "新增", "包含", "接口", "报表", "移动端", "扩展"]),
+            ("验收", ["验收", "测试", "通过", "缺陷", "标准"]),
+            ("付款", ["付款", "账期", "尾款", "首付款", "回款"]),
+            ("报价质疑", ["依据", "解释", "为什么", "质疑", "同类", "供应商"]),
+        ]
+        for label, keywords in rules:
+            if any(keyword in message for keyword in keywords):
+                focus.append(label)
+        return "、".join(focus or ["合作条件"])
+
+    @staticmethod
+    def _buyer_message(project: workbench_models.DealOpportunityProject, payload: dict[str, Any]) -> str:
+        vendor_reply = payload.get("last_vendor_reply") or "乙方当前回复"
+        return (
+            f"{project.customer_name or '甲方'}认为{vendor_reply}仍需进一步压实。"
+            "请乙方继续解释报价依据，并在价格、周期、范围或付款条件上给出更明确的让步。"
+        )
+
+    @staticmethod
+    def _buyer_stance(output: dict[str, Any], payload: dict[str, Any]) -> str:
+        text = " ".join(
+            str(item)
+            for item in [
+                output.get("buyer_message"),
+                output.get("buyer_action"),
+                output.get("llm_text"),
+                payload.get("buyer_feedback"),
+            ]
+            if item
+        )
+        if any(keyword in text for keyword in ["接受", "认可", "可以签", "同意"]):
+            return "accepted"
+        if any(keyword in text for keyword in ["终止", "不再推进"]):
+            return "terminated"
+        if any(keyword in text for keyword in ["拒绝", "不接受"]):
+            return "rejected"
+        return "continue"
 
     @staticmethod
     def _primary_agent_output(agent_outputs: list[dict[str, Any]]) -> dict[str, Any] | None:
