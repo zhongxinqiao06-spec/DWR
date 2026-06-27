@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { useTagsViewStore } from '@/store/modules/tagsView'
-import { useAppStore } from '@/store/modules/app'
-import { Footer } from '@/components/Footer'
 import { computed } from 'vue'
-
-const appStore = useAppStore()
-
-const footer = computed(() => appStore.getFooter)
 
 const tagsViewStore = useTagsViewStore()
 
@@ -29,5 +23,4 @@ const getCaches = computed((): string[] => {
       </template>
     </router-view>
   </section>
-  <Footer v-if="footer" />
 </template>

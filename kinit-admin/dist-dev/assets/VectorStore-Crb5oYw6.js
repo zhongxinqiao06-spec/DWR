@@ -1,0 +1,2 @@
+import o from"./DealCrudPage-CQSN1y5W.js";import{l as e,m as r,S as t}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const d=e({name:"DealVectorStore",__name:"VectorStore",setup(m){return(c,p)=>(r(),t(o,{resource:"vector-collections"}))}});export{d as default};
+//# sourceMappingURL=VectorStore-Crb5oYw6.js.map

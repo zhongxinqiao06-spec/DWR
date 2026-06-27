@@ -160,3 +160,21 @@
 5. `deal_vendor_initial_assessment`、`deal_buyer_pressure_test`、`deal_user_intervention`、`deal_confrontation_round`。
 6. `deal_final_communication_script`、`deal_intake_decision_report`、`deal_agent_trace_index`。
 7. RedisKV 向量替代相关 4 张 MySQL 元数据表和 Redis key 适配器。
+## Real Agent Runtime 实体增量
+
+第一版真实 Agent Runtime 新增以下实体，三类 Agent 统一复用：
+
+| 能力 | 表 | 说明 |
+| --- | --- | --- |
+| 模型供应商 | `deal_model_provider` | DeepSeek、GLM、通义兼容模式、本地 vLLM/Ollama、mock 的 base_url、认证类型、健康状态 |
+| 模型密钥 | `deal_model_api_key` | 密文 API Key、hash、prefix、环境变量名；接口只回显脱敏值 |
+| 模型部署 | `deal_model_deployment` | 真实模型名、供应商、API Key、stream/tool/json 能力 |
+| 调用参数 | `deal_model_param_config.model_deployment_id` | 在旧参数配置上绑定模型部署，保留 temperature、max_tokens、timeout、retry |
+| Runtime Profile | `deal_agent_runtime_profile` | 统一绑定 model_param、prompt、output_schema、skill_dag、rag_profile、mcp_policy |
+| Skill | `deal_skill_definition` | 可被 DAG 节点引用的业务 Skill 定义 |
+| SkillDAG | `deal_skill_dag` | `llm`、`rag`、`mcp_tool`、`skill`、`condition`、`human_gate`、`output` 图配置 |
+| MCP | `deal_mcp_server`、`deal_mcp_tool`、`deal_mcp_policy` | Server/Tool/权限策略三层配置，工具权限页用 tabs 管理 |
+| RAG | `deal_rag_profile`、`deal_rag_run` | RedisKV/关键词检索配置与每次检索记录 |
+| 运行事件 | `deal_agent_run_event` | 保存 `run_started/node_started/retrieval/tool_call/token/node_done/done/error` |
+
+乙方顾问 Agent、甲方对抗 Agent、裁判复盘 Agent 增加 `runtime_profile_id`，旧 `prompt_template_id/model_param_id/output_schema_id` 保留兼容。工作台旧 run 接口继续写业务结果表，内部改调 Runtime；新增 stream 接口用于实时输出面板。

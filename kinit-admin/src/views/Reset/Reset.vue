@@ -1,7 +1,7 @@
 <script setup lang="tsx">
 import { Form, FormSchema } from '@/components/Form'
 import { useForm } from '@/hooks/web/useForm'
-import { computed, reactive, ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useValidator } from '@/hooks/web/useValidator'
 import { useAuthStore } from '@/store/modules/auth'
 import { ElMessage } from 'element-plus'
@@ -9,17 +9,12 @@ import { postCurrentUserResetPassword } from '@/api/vadmin/auth/user'
 import { getRoleMenusApi } from '@/api/login'
 import { usePermissionStore } from '@/store/modules/permission'
 import { RouteLocationNormalizedLoaded, RouteRecordRaw, useRouter } from 'vue-router'
-import { useAppStore } from '@/store/modules/app'
-import { Footer } from '@/components/Footer'
 
 const { required } = useValidator()
 const { addRoute, push, currentRoute } = useRouter()
 
 const authStore = useAuthStore()
-const appStore = useAppStore()
 const permissionStore = usePermissionStore()
-
-const footer = computed(() => appStore.getFooter)
 
 const formSchema = reactive<FormSchema[]>([
   {
@@ -139,10 +134,6 @@ const getMenu = async () => {
         </BaseButton>
       </div>
     </div>
-
-    <div class="footer-container">
-      <Footer v-if="footer" />
-    </div>
   </div>
 </template>
 
@@ -169,12 +160,5 @@ const getMenu = async () => {
   padding: 30px;
   background-color: #fff;
   border-radius: 30px;
-}
-
-.footer-container {
-  position: absolute;
-  bottom: 0;
-  margin-bottom: 20px;
-  width: 100%;
 }
 </style>

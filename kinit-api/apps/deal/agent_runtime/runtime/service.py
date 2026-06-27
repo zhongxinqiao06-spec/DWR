@@ -1,0 +1,840 @@
+#!/usr/bin/python
+# -*- coding: utf-8 -*-
+
+import json
+import uuid
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from redis.asyncio import Redis
+from sqlalchemy import false, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.deal.agent_config import models as agent_models
+from apps.deal.agent_runtime.mcp import McpToolService
+from apps.deal.agent_runtime.model_gateway import ModelGatewayService
+from apps.deal.agent_runtime.planner import RuntimePlanner
+from apps.deal.agent_runtime.rag import RagService
+from apps.deal.agent_runtime.skills import SkillDagService
+from apps.deal.common.services import DealCrudService
+from apps.deal.workbench import models as workbench_models
+
+
+@dataclass
+class EffectiveRuntimeProfile:
+    id: int | None
+    profile_code: str
+    profile_name: str
+    agent_camp: str
+    model_param_id: int | None = None
+    prompt_template_id: int | None = None
+    output_schema_id: int | None = None
+    skill_dag_id: int | None = None
+    rag_profile_id: int | None = None
+    mcp_policy_id: int | None = None
+    runtime_config_json: dict[str, Any] | None = None
+    enabled: int = 1
+
+
+@dataclass
+class AgentBinding:
+    agent_id: int | None
+    agent_name: str
+    agent_type: str
+    advisor_type: str | None
+    camp: str
+    agent_payload: dict[str, Any]
+    runtime_profile: EffectiveRuntimeProfile | agent_models.DealAgentRuntimeProfile
+    runtime_profile_source: str
+
+    def event_payload(self) -> dict[str, Any]:
+        return {
+            "agent_id": self.agent_id,
+            "agent_name": self.agent_name,
+            "agent_type": self.agent_type,
+            "advisor_type": self.advisor_type,
+            "runtime_profile_id": getattr(self.runtime_profile, "id", None),
+            "runtime_profile_name": getattr(self.runtime_profile, "profile_name", None),
+            "runtime_profile_source": self.runtime_profile_source,
+        }
+
+
+class DealAgentRuntime:
+    """Reusable runtime that executes configured DealWarRoom Agents in order."""
+
+    def __init__(self, db: AsyncSession, redis: Redis | None = None):
+        self.db = db
+        self.redis = redis
+        self.dag_service = SkillDagService()
+
+    async def run_scenario(
+        self,
+        project_id: int,
+        scenario: str,
+        payload: dict[str, Any] | None = None,
+        user_id: int | None = None,
+        stream_enabled: bool = False,
+    ) -> dict[str, Any]:
+        final_event: dict[str, Any] | None = None
+        events: list[dict[str, Any]] = []
+        async for event in self.stream_scenario(project_id, scenario, payload, user_id, stream_enabled):
+            events.append(event)
+            if event["type"] in {"done", "error"}:
+                final_event = event
+        if final_event and final_event["type"] == "error":
+            raise ValueError(final_event.get("message") or "Agent runtime failed")
+        return {
+            "run": final_event.get("run") if final_event else None,
+            "output": final_event.get("output") if final_event else None,
+            "events": events,
+        }
+
+    async def stream_scenario(
+        self,
+        project_id: int,
+        scenario: str,
+        payload: dict[str, Any] | None = None,
+        user_id: int | None = None,
+        stream_enabled: bool = True,
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        payload = payload or {}
+        run_code = f"deal-run-{uuid.uuid4().hex[:16]}"
+        project = await self.db.get(workbench_models.DealOpportunityProject, project_id)
+        if project is None or project.is_delete:
+            raise ValueError("项目不存在")
+
+        task = workbench_models.DealAgentRunTask(
+            run_code=run_code,
+            project_id=project_id,
+            agent_type=self._agent_type(scenario),
+            scenario=scenario,
+            task_status="running",
+            input_ref=f"runtime://{run_code}/input",
+            stream_enabled=1 if stream_enabled else 0,
+            started_at=datetime.now(),
+            creator_id=user_id,
+            modifier_id=user_id,
+        )
+        self.db.add(task)
+        await self.db.flush()
+
+        sequence = 0
+
+        async def emit(
+            event_type: str,
+            node_id: str | None = None,
+            content: str | None = None,
+            payload_json: dict[str, Any] | list[Any] | None = None,
+            agent: AgentBinding | None = None,
+        ) -> dict[str, Any]:
+            nonlocal sequence
+            sequence += 1
+            event_payload: dict[str, Any] | list[Any] | None = payload_json
+            if agent:
+                if isinstance(event_payload, dict):
+                    event_payload = {**agent.event_payload(), **event_payload}
+                elif event_payload is None:
+                    event_payload = agent.event_payload()
+                else:
+                    event_payload = {**agent.event_payload(), "payload": event_payload}
+            event = workbench_models.DealAgentRunEvent(
+                run_id=task.id,
+                run_code=run_code,
+                project_id=project_id,
+                event_type=event_type,
+                node_id=node_id,
+                sequence=sequence,
+                content=content,
+                payload_json=event_payload,
+                trace_id=run_code,
+                happened_at=datetime.now(),
+                creator_id=user_id,
+                modifier_id=user_id,
+            )
+            self.db.add(event)
+            await self.db.flush()
+            data = {
+                "type": event_type,
+                "run_id": task.id,
+                "run_code": run_code,
+                "node_id": node_id,
+                "content": content,
+                "sequence": sequence,
+            }
+            if isinstance(event_payload, dict):
+                data.update(event_payload)
+            elif event_payload is not None:
+                data["payload"] = event_payload
+            return data
+
+        try:
+            agent_bindings = await self._resolve_agent_bindings(scenario, payload)
+            if len(agent_bindings) == 1:
+                task.agent_id = agent_bindings[0].agent_id
+                task.runtime_profile_id = getattr(agent_bindings[0].runtime_profile, "id", None)
+
+            yield await emit(
+                "run_started",
+                payload_json={
+                    "scenario": scenario,
+                    "agent_count": len(agent_bindings),
+                    "agents": [agent.event_payload() for agent in agent_bindings],
+                },
+            )
+
+            agent_outputs: list[dict[str, Any]] = []
+            for agent in agent_bindings:
+                yield await emit("agent_started", payload_json={"scenario": scenario}, agent=agent)
+                agent_output = await self._execute_agent(
+                    project=project,
+                    scenario=scenario,
+                    payload=payload,
+                    task=task,
+                    run_code=run_code,
+                    agent=agent,
+                    emit=emit,
+                )
+                agent_outputs.append(agent_output)
+                yield await emit("agent_done", payload_json={"output": agent_output}, agent=agent)
+
+            output = self._aggregate_output(scenario, project, payload, agent_outputs)
+            task.task_status = "succeeded"
+            task.finished_at = datetime.now()
+            task.output_ref = f"runtime://{run_code}/output"
+            task.final_output_json = output
+            task.mock_result_json = {
+                "runtime": "real",
+                "agent_count": len(agent_outputs),
+                "agent_outputs": agent_outputs,
+            }
+            run_data = DealCrudService.serialize(task)
+            done_event = await emit("done", payload_json={"output": output, "run": run_data})
+            await self.db.commit()
+            yield done_event
+        except Exception as exc:  # noqa: BLE001
+            task.task_status = "failed"
+            task.error_message = str(exc)
+            task.finished_at = datetime.now()
+            run_data = DealCrudService.serialize(task)
+            error_event = await emit("error", payload_json={"message": str(exc), "trace_id": run_code, "run": run_data})
+            await self.db.commit()
+            yield error_event
+
+    async def _execute_agent(
+        self,
+        project: workbench_models.DealOpportunityProject,
+        scenario: str,
+        payload: dict[str, Any],
+        task: workbench_models.DealAgentRunTask,
+        run_code: str,
+        agent: AgentBinding,
+        emit,
+    ) -> dict[str, Any]:
+        runtime_profile = agent.runtime_profile
+        graph = await RuntimePlanner(self.db).plan(scenario, runtime_profile)
+        ordered_nodes = self.dag_service.ordered_nodes(graph)
+
+        llm_text = ""
+        rag_hits: list[dict[str, Any]] = []
+        tool_results: dict[str, Any] = {}
+        skill_results: dict[str, Any] = {}
+        schema_validation: dict[str, Any] | None = None
+        output_schema = await self._get_output_schema(runtime_profile)
+
+        for node in ordered_nodes:
+            node_id = node["id"]
+            node_type = node["type"]
+            yield_data = await emit(
+                "node_started",
+                node_id,
+                payload_json={"node_type": node_type, "label": node.get("label")},
+                agent=agent,
+            )
+            yield yield_data
+
+            if node_type == "rag":
+                query = payload.get("query") or project.summary or project.project_name
+                rag_result = await RagService(self.db, self.redis).search(
+                    query=query,
+                    profile_id=getattr(runtime_profile, "rag_profile_id", None),
+                    project_id=project.id,
+                    run_id=task.id,
+                    run_code=run_code,
+                )
+                rag_hits = rag_result["hits"]
+                yield await emit(
+                    "retrieval",
+                    node_id,
+                    payload_json={"hits": rag_hits, "latency_ms": rag_result["latency_ms"]},
+                    agent=agent,
+                )
+
+            elif node_type == "mcp_tool":
+                tool_code = node.get("tool_code") or node.get("config", {}).get("tool_code")
+                if tool_code:
+                    result = await McpToolService(self.db).dispatch(
+                        tool_code,
+                        arguments=node.get("arguments") or payload.get("tool_arguments") or {},
+                        policy_id=getattr(runtime_profile, "mcp_policy_id", None),
+                        run_context={
+                            "project_id": project.id,
+                            "run_id": task.id,
+                            "run_code": run_code,
+                            "rag_profile_id": getattr(runtime_profile, "rag_profile_id", None),
+                            "query": payload.get("query") or project.summary or project.project_name,
+                        },
+                    )
+                    tool_results[tool_code] = result
+                    yield await emit(
+                        "tool_call",
+                        node_id,
+                        payload_json={"tool_code": tool_code, "arguments": node.get("arguments") or {}, "result": result},
+                        agent=agent,
+                    )
+
+            elif node_type == "skill":
+                skill_code = node.get("skill_code") or node.get("config", {}).get("skill_code") or self._default_skill_code(scenario)
+                result = await self._execute_skill(skill_code, project, scenario, payload, agent, rag_hits, tool_results, skill_results)
+                skill_results[skill_code] = result
+                yield await emit("skill", node_id, payload_json={"skill_code": skill_code, "result": result}, agent=agent)
+
+            elif node_type == "llm":
+                messages = await self._build_messages(
+                    project,
+                    scenario,
+                    payload,
+                    agent,
+                    runtime_profile,
+                    rag_hits,
+                    tool_results,
+                    skill_results,
+                    output_schema,
+                )
+                gateway = ModelGatewayService(self.db)
+                async for token in gateway.chat_stream(
+                    messages,
+                    model_param_id=getattr(runtime_profile, "model_param_id", None),
+                    context={
+                        "scenario": scenario,
+                        "project": DealCrudService.serialize(project),
+                        "agent": agent.event_payload(),
+                    },
+                ):
+                    llm_text += token
+                    yield await emit("token", node_id, content=token, agent=agent)
+
+            elif node_type == "human_gate":
+                yield await emit(
+                    "human_gate",
+                    node_id,
+                    payload_json={"message": "等待用户介入或确认，当前版本记录事件后继续执行"},
+                    agent=agent,
+                )
+
+            elif node_type == "condition":
+                yield await emit("condition", node_id, payload_json={"result": "pass"}, agent=agent)
+
+            elif node_type == "output":
+                schema_validation = self._validate_output_schema(llm_text, output_schema)
+                yield await emit("schema_validation", node_id, payload_json=schema_validation, agent=agent)
+
+            yield await emit("node_done", node_id, payload_json={"node_type": node_type}, agent=agent)
+
+        if not any(node.get("type") == "skill" for node in ordered_nodes):
+            skill_code = self._default_skill_code(scenario)
+            result = await self._execute_skill(skill_code, project, scenario, payload, agent, rag_hits, tool_results, skill_results)
+            skill_results[skill_code] = result
+            yield await emit("skill", "implicit_skill", payload_json={"skill_code": skill_code, "result": result}, agent=agent)
+
+        if schema_validation is None:
+            schema_validation = self._validate_output_schema(llm_text, output_schema)
+            yield await emit("schema_validation", "implicit_output", payload_json=schema_validation, agent=agent)
+
+        output = self._business_output(scenario, project, payload, llm_text, rag_hits, tool_results, skill_results, agent)
+        output["schema_validation"] = schema_validation
+        output["structured_llm_json"] = schema_validation.get("parsed_json")
+        return {**agent.event_payload(), "output": output}
+
+    async def _resolve_agent_bindings(self, scenario: str, payload: dict[str, Any]) -> list[AgentBinding]:
+        spec = self._scenario_spec(scenario)
+        strict = bool(payload.get("strict_config", False))
+        explicit_profile = await self._resolve_payload_runtime_profile(payload)
+        selected_ids = self._normalize_ids(payload.get(spec["payload_key"]))
+
+        sql = select(spec["model"]).where(spec["model"].is_delete == false())
+        if selected_ids:
+            sql = sql.where(spec["model"].id.in_(selected_ids))
+        else:
+            sql = sql.where(spec["model"].enabled == 1, spec["model"].status == 1)
+        agents = (await self.db.scalars(sql.order_by(spec["model"].sort.asc(), spec["model"].id.asc()))).all()
+        if not agents:
+            raise ValueError(f"未配置可用的{spec['title']}，请先在 Agent 编排中心启用配置")
+        if selected_ids:
+            found_ids = {item.id for item in agents if item.enabled == 1 and item.status == 1}
+            missing_ids = [item for item in selected_ids if item not in found_ids]
+            if missing_ids:
+                raise ValueError(f"选择的{spec['title']}不可用或已停用: {missing_ids}")
+            agents = [item for item in agents if item.enabled == 1 and item.status == 1]
+
+        default_profile = await self._default_runtime_profile(spec["camp"])
+        bindings: list[AgentBinding] = []
+        for agent in agents:
+            profile, source = await self._effective_profile(agent, spec["camp"], explicit_profile, default_profile, strict)
+            bindings.append(
+                AgentBinding(
+                    agent_id=agent.id,
+                    agent_name=agent.agent_name,
+                    agent_type=spec["agent_type"],
+                    advisor_type=getattr(agent, "advisor_type", None),
+                    camp=spec["camp"],
+                    agent_payload=DealCrudService.serialize(agent),
+                    runtime_profile=profile,
+                    runtime_profile_source=source,
+                )
+            )
+        return bindings
+
+    async def _resolve_payload_runtime_profile(
+        self,
+        payload: dict[str, Any],
+    ) -> agent_models.DealAgentRuntimeProfile | None:
+        profile_id = payload.get("runtime_profile_id")
+        if not profile_id:
+            return None
+        profile = await self.db.get(agent_models.DealAgentRuntimeProfile, int(profile_id))
+        if profile and not profile.is_delete and profile.enabled == 1 and profile.status == 1:
+            return profile
+        raise ValueError(f"指定的 Runtime Profile 不可用: {profile_id}")
+
+    async def _effective_profile(
+        self,
+        agent: Any,
+        camp: str,
+        explicit_profile: agent_models.DealAgentRuntimeProfile | None,
+        default_profile: agent_models.DealAgentRuntimeProfile | None,
+        strict: bool,
+    ) -> tuple[EffectiveRuntimeProfile | agent_models.DealAgentRuntimeProfile, str]:
+        if explicit_profile:
+            return explicit_profile, "payload"
+
+        if getattr(agent, "runtime_profile_id", None):
+            profile = await self.db.get(agent_models.DealAgentRuntimeProfile, agent.runtime_profile_id)
+            if profile and not profile.is_delete and profile.enabled == 1 and profile.status == 1:
+                return profile, "agent.runtime_profile_id"
+            if strict:
+                raise ValueError(f"{agent.agent_name} 绑定的 Runtime Profile 不可用: {agent.runtime_profile_id}")
+
+        legacy_profile = self._legacy_profile(agent, camp)
+        if legacy_profile:
+            return legacy_profile, "agent.legacy_fields"
+
+        if default_profile:
+            return default_profile, "camp.default_runtime_profile"
+
+        raise ValueError(f"{agent.agent_name} 缺少可用 Runtime Profile")
+
+    def _legacy_profile(self, agent: Any, camp: str) -> EffectiveRuntimeProfile | None:
+        legacy_fields = {
+            "model_param_id": getattr(agent, "model_param_id", None),
+            "prompt_template_id": getattr(agent, "prompt_template_id", None),
+            "output_schema_id": getattr(agent, "output_schema_id", None),
+        }
+        if not any(legacy_fields.values()):
+            return None
+        return EffectiveRuntimeProfile(
+            id=None,
+            profile_code=f"legacy-agent-{agent.id}",
+            profile_name=f"{agent.agent_name} Legacy Runtime",
+            agent_camp=camp,
+            **legacy_fields,
+        )
+
+    async def _default_runtime_profile(self, camp: str) -> agent_models.DealAgentRuntimeProfile | None:
+        return await self.db.scalar(
+            select(agent_models.DealAgentRuntimeProfile)
+            .where(
+                agent_models.DealAgentRuntimeProfile.is_delete == false(),
+                agent_models.DealAgentRuntimeProfile.enabled == 1,
+                agent_models.DealAgentRuntimeProfile.status == 1,
+                agent_models.DealAgentRuntimeProfile.agent_camp.in_([camp, "shared"]),
+            )
+            .order_by(agent_models.DealAgentRuntimeProfile.sort.asc(), agent_models.DealAgentRuntimeProfile.id.asc())
+            .limit(1)
+        )
+
+    async def _build_messages(
+        self,
+        project: workbench_models.DealOpportunityProject,
+        scenario: str,
+        payload: dict[str, Any],
+        agent: AgentBinding,
+        runtime_profile: EffectiveRuntimeProfile | agent_models.DealAgentRuntimeProfile,
+        rag_hits: list[dict[str, Any]],
+        tool_results: dict[str, Any],
+        skill_results: dict[str, Any],
+        output_schema: agent_models.DealOutputSchemaConfig | None,
+    ) -> list[dict[str, str]]:
+        system_prompt = self._default_system_prompt(scenario, agent)
+        if getattr(runtime_profile, "prompt_template_id", None):
+            prompt = await self.db.get(agent_models.DealPromptTemplate, runtime_profile.prompt_template_id)
+            if prompt and not prompt.is_delete and prompt.enabled == 1:
+                system_prompt = prompt.content
+        if output_schema:
+            system_prompt = (
+                f"{system_prompt}\n\n"
+                "请优先输出 JSON，并尽量满足以下 Output Schema。"
+                f"\n{json.dumps(output_schema.schema_json, ensure_ascii=False, default=str)}"
+            )
+        user_payload = {
+            "project": DealCrudService.serialize(project),
+            "scenario": scenario,
+            "agent": agent.event_payload(),
+            "agent_config": agent.agent_payload,
+            "payload": payload,
+            "rag_context": RagService.pack_context(rag_hits),
+            "tool_results": tool_results,
+            "skill_results": skill_results,
+            "output_schema": output_schema.schema_json if output_schema else None,
+        }
+        return [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False, default=str)},
+        ]
+
+    async def _get_output_schema(
+        self,
+        runtime_profile: EffectiveRuntimeProfile | agent_models.DealAgentRuntimeProfile,
+    ) -> agent_models.DealOutputSchemaConfig | None:
+        schema_id = getattr(runtime_profile, "output_schema_id", None)
+        if not schema_id:
+            return None
+        schema = await self.db.get(agent_models.DealOutputSchemaConfig, schema_id)
+        if schema and not schema.is_delete and schema.enabled == 1:
+            return schema
+        return None
+
+    async def _execute_skill(
+        self,
+        skill_code: str,
+        project: workbench_models.DealOpportunityProject,
+        scenario: str,
+        payload: dict[str, Any],
+        agent: AgentBinding,
+        rag_hits: list[dict[str, Any]],
+        tool_results: dict[str, Any],
+        skill_results: dict[str, Any],
+    ) -> dict[str, Any]:
+        definition = await self.db.scalar(
+            select(agent_models.DealSkillDefinition).where(
+                agent_models.DealSkillDefinition.skill_code == skill_code,
+                agent_models.DealSkillDefinition.is_delete == false(),
+            )
+        )
+        if definition is None or definition.enabled != 1 or definition.status != 1:
+            raise ValueError(f"Skill 不可用: {skill_code}")
+        if skill_code == "vendor_initial_assessment":
+            return self._vendor_skill(project, payload, agent, rag_hits, tool_results)
+        if skill_code == "buyer_pressure_simulation":
+            return self._buyer_skill(project, payload, agent, rag_hits, tool_results)
+        if skill_code == "decision_review":
+            return self._review_skill(project, payload, agent, rag_hits, tool_results, skill_results)
+        return {
+            "skill_code": skill_code,
+            "status": "recorded",
+            "config": definition.config_json,
+            "agent": agent.event_payload(),
+        }
+
+    def _vendor_skill(
+        self,
+        project: workbench_models.DealOpportunityProject,
+        payload: dict[str, Any],
+        agent: AgentBinding,
+        rag_hits: list[dict[str, Any]],
+        tool_results: dict[str, Any],
+    ) -> dict[str, Any]:
+        expected_amount = float(project.expected_amount or 1000000)
+        quote_floor = (tool_results.get("cost_pricing_calc") or {}).get("quote_floor")
+        advisor_type = agent.advisor_type or "general"
+        sections = self._vendor_default_sections(project, expected_amount, quote_floor)
+        return {
+            "advisor_type": advisor_type,
+            "assessment": sections.get(advisor_type, sections["general"]),
+            "evidence_count": len(rag_hits),
+            "tool_results": tool_results,
+            "user_baseline": payload.get("baseline"),
+        }
+
+    def _buyer_skill(
+        self,
+        project: workbench_models.DealOpportunityProject,
+        payload: dict[str, Any],
+        agent: AgentBinding,
+        rag_hits: list[dict[str, Any]],
+        tool_results: dict[str, Any],
+    ) -> dict[str, Any]:
+        pressure_types = payload.get("pressure_types_json") or agent.agent_payload.get("pressure_types_json") or [
+            "price",
+            "schedule",
+            "scope",
+            "acceptance",
+            "payment",
+            "challenge",
+        ]
+        return {
+            "pressure_types": pressure_types,
+            "pressure_level": "high",
+            "buyer_action": f"{project.customer_name} 要求重新解释报价、压缩周期并冻结范围边界。",
+            "concession_options": (tool_results.get("sales_concession_match") or {}).get("strategies", []),
+            "evidence_count": len(rag_hits),
+        }
+
+    def _review_skill(
+        self,
+        project: workbench_models.DealOpportunityProject,
+        payload: dict[str, Any],
+        agent: AgentBinding,
+        rag_hits: list[dict[str, Any]],
+        tool_results: dict[str, Any],
+        skill_results: dict[str, Any],
+    ) -> dict[str, Any]:
+        expected_amount = float(project.expected_amount or 1000000)
+        return {
+            "decision": "conditional_accept",
+            "score": 76,
+            "pricing_strategy": [
+                {"action": "条件价", "amount": expected_amount, "condition": "预付款、范围冻结、模块验收"}
+            ],
+            "risk_redlines": ["不接受无限责任", "不接受尾款超过 50% 且账期超过 120 天", "不承诺全范围极限周期上线"],
+            "legal_redlines": (tool_results.get("legal_redline_check") or {}).get("redlines", []),
+            "evidence_count": len(rag_hits),
+            "prior_skill_results": list(skill_results),
+            "review_dimensions": agent.agent_payload.get("review_dimensions_json"),
+            "user_strategy": payload.get("selected_strategy"),
+        }
+
+    def _validate_output_schema(
+        self,
+        llm_text: str,
+        output_schema: agent_models.DealOutputSchemaConfig | None,
+    ) -> dict[str, Any]:
+        if output_schema is None:
+            return {"valid": True, "skipped": True, "reason": "未绑定 Output Schema"}
+        parsed = self._extract_json(llm_text)
+        required = output_schema.schema_json.get("required") if isinstance(output_schema.schema_json, dict) else []
+        missing = [field for field in required or [] if not isinstance(parsed, dict) or field not in parsed]
+        return {
+            "valid": parsed is not None and not missing,
+            "schema_id": output_schema.id,
+            "schema_name": output_schema.schema_name,
+            "missing_fields": missing,
+            "parsed_json": parsed,
+            "raw_text_preview": (llm_text or "")[:500],
+        }
+
+    @staticmethod
+    def _extract_json(text: str) -> dict[str, Any] | list[Any] | None:
+        if not text:
+            return None
+        cleaned = text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.strip("`")
+            cleaned = cleaned.replace("json\n", "", 1).replace("JSON\n", "", 1).strip()
+        start = min([idx for idx in [cleaned.find("{"), cleaned.find("[")] if idx >= 0], default=-1)
+        end = max(cleaned.rfind("}"), cleaned.rfind("]"))
+        if start >= 0 and end > start:
+            cleaned = cleaned[start : end + 1]
+        try:
+            value = json.loads(cleaned)
+        except json.JSONDecodeError:
+            return None
+        return value if isinstance(value, (dict, list)) else None
+
+    @staticmethod
+    def _normalize_ids(value: Any) -> list[int]:
+        if not value:
+            return []
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                value = [item.strip() for item in value.split(",") if item.strip()]
+        if isinstance(value, (int, float)):
+            value = [value]
+        return [int(item) for item in value if item not in (None, "")]
+
+    @staticmethod
+    def _scenario_spec(scenario: str) -> dict[str, Any]:
+        mapping = {
+            "vendor_assessment": {
+                "model": agent_models.DealVendorAdvisorAgent,
+                "payload_key": "vendor_agent_ids",
+                "agent_type": "vendor_advisor",
+                "camp": "vendor",
+                "title": "乙方顾问 Agent",
+            },
+            "pressure_test": {
+                "model": agent_models.DealBuyerOpponentAgent,
+                "payload_key": "buyer_agent_ids",
+                "agent_type": "buyer_opponent",
+                "camp": "buyer",
+                "title": "甲方对抗 Agent",
+            },
+            "decision_report": {
+                "model": agent_models.DealReviewAgent,
+                "payload_key": "review_agent_ids",
+                "agent_type": "review_agent",
+                "camp": "review",
+                "title": "裁判复盘 Agent",
+            },
+        }
+        return mapping.get(scenario, mapping["vendor_assessment"])
+
+    @staticmethod
+    def _agent_type(scenario: str) -> str:
+        return {
+            "vendor_assessment": "vendor_advisor",
+            "pressure_test": "buyer_opponent",
+            "decision_report": "review_agent",
+        }.get(scenario, "runtime")
+
+    @staticmethod
+    def _default_skill_code(scenario: str) -> str:
+        return {
+            "vendor_assessment": "vendor_initial_assessment",
+            "pressure_test": "buyer_pressure_simulation",
+            "decision_report": "decision_review",
+        }.get(scenario, "vendor_initial_assessment")
+
+    @staticmethod
+    def _default_system_prompt(scenario: str, agent: AgentBinding) -> str:
+        if scenario == "pressure_test":
+            return "你是模拟甲方对抗 Agent，负责压价、压周期、扩范围、卡验收、压付款和质疑报价。"
+        if scenario == "decision_report":
+            return "你是裁判复盘 Agent，负责基于对抗过程生成接单决策、报价策略、让步路径和风险红线。"
+        advisor = agent.advisor_type or "综合"
+        return f"你是乙方{advisor}顾问 Agent，负责支持真实乙方用户做项目接单决策。"
+
+    @staticmethod
+    def _vendor_default_sections(
+        project: workbench_models.DealOpportunityProject,
+        expected_amount: float,
+        quote_floor: float | None,
+    ) -> dict[str, Any]:
+        expected_cycle_days = int(project.expected_cycle_days or 90)
+        return {
+            "technical": {"level": "可承接", "risk": "关键接口字段和测试环境需要前置确认"},
+            "delivery": {"level": "有条件可交付", "risk": f"{expected_cycle_days} 天周期下必须冻结一期范围"},
+            "finance": {
+                "level": "需守住毛利",
+                "suggestion": f"建议报价不低于 {round(quote_floor or expected_amount * 0.9, 2)}",
+            },
+            "legal": {"level": "关注付款和验收", "redlines": ["无限责任", "整体验收后大额尾款", "源代码全部交付"]},
+            "sales": {"level": "可推进", "strategy": "所有让步绑定范围、付款或验收交换条件"},
+            "executive": {"decision": "conditional_accept", "score": 76, "reason": "战略价值可接受，但要守住现金流和范围边界"},
+            "general": {"level": "可继续推进", "risk": "需补齐范围、报价、付款、验收四类边界"},
+        }
+
+    def _business_output(
+        self,
+        scenario: str,
+        project: workbench_models.DealOpportunityProject,
+        payload: dict[str, Any],
+        llm_text: str,
+        rag_hits: list[dict[str, Any]],
+        tool_results: dict[str, Any],
+        skill_results: dict[str, Any],
+        agent: AgentBinding,
+    ) -> dict[str, Any]:
+        if scenario == "pressure_test":
+            skill = skill_results.get("buyer_pressure_simulation") or {}
+            return {
+                "pressure_level": skill.get("pressure_level", "high"),
+                "buyer_action": skill.get("buyer_action"),
+                "pressure_types": skill.get("pressure_types"),
+                "price_pressure": {"script": "你们报价明显高于预算，需要给到可让采购会通过的价格。", "target": "压低 10%-20%"},
+                "schedule_pressure": {"script": "当前周期太长，甲方要求尽快上线核心范围。", "target": "压缩周期"},
+                "scope_pressure": {"script": "移动审批、报表增强和更多接口都应包含在一期范围。", "target": "扩大范围"},
+                "acceptance_pressure": {"script": "希望所有模块最终一次性整体验收。", "target": "卡验收"},
+                "payment_pressure": {"script": "尾款验收后 120 天支付是标准流程。", "target": "压付款"},
+                "challenge": {"script": "为什么同类供应商更便宜，你们报价依据是什么？", "target": "质疑报价"},
+                "llm_text": llm_text,
+                "rag_hits": rag_hits[:3],
+                "tool_results": tool_results,
+                "skill_results": skill_results,
+            }
+        if scenario == "decision_report":
+            skill = skill_results.get("decision_review") or {}
+            return {
+                "decision": skill.get("decision", "conditional_accept"),
+                "decision_score": skill.get("score", 76),
+                "pricing_strategy": skill.get("pricing_strategy") or [],
+                "concession_path": [
+                    {"step": 1, "give": "小幅降价", "exchange": "移动端进入二期"},
+                    {"step": 2, "give": "周期压缩", "exchange": "甲方接口人员驻场"},
+                ],
+                "risk_redlines": skill.get("risk_redlines") or [],
+                "communication_summary": "保持合作态度，但坚持价格、范围、付款、验收四条底线。",
+                "llm_text": llm_text,
+                "rag_hits": rag_hits[:3],
+                "tool_results": tool_results,
+                "skill_results": skill_results,
+            }
+
+        skill = skill_results.get("vendor_initial_assessment") or {}
+        sections = self._vendor_default_sections(
+            project,
+            float(project.expected_amount or 1000000),
+            (tool_results.get("cost_pricing_calc") or {}).get("quote_floor"),
+        )
+        advisor_type = agent.advisor_type or "general"
+        assessment = skill.get("assessment") or sections.get(advisor_type) or sections["general"]
+        return {
+            advisor_type: assessment,
+            "advisor_type": advisor_type,
+            "assessment": assessment,
+            "llm_text": llm_text,
+            "rag_hits": rag_hits[:3],
+            "tool_results": tool_results,
+            "skill_results": skill_results,
+        }
+
+    def _aggregate_output(
+        self,
+        scenario: str,
+        project: workbench_models.DealOpportunityProject,
+        payload: dict[str, Any],
+        agent_outputs: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        if scenario == "vendor_assessment":
+            sections = self._vendor_default_sections(project, float(project.expected_amount or 1000000), None)
+            result: dict[str, Any] = {
+                "technical": sections["technical"],
+                "delivery": sections["delivery"],
+                "finance": sections["finance"],
+                "legal": sections["legal"],
+                "sales": sections["sales"],
+                "executive": sections["executive"],
+            }
+            for item in agent_outputs:
+                output = item.get("output") or {}
+                advisor_type = item.get("advisor_type") or output.get("advisor_type")
+                if advisor_type in result:
+                    result[advisor_type] = output.get(advisor_type) or output.get("assessment") or result[advisor_type]
+            result["agent_outputs"] = agent_outputs
+            result["llm_text"] = "\n".join((item.get("output") or {}).get("llm_text") or "" for item in agent_outputs).strip()
+            return result
+
+        if scenario == "pressure_test":
+            primary = (agent_outputs[0].get("output") if agent_outputs else {}) or {}
+            primary["agent_outputs"] = agent_outputs
+            return primary
+
+        if scenario == "decision_report":
+            primary = (agent_outputs[0].get("output") if agent_outputs else {}) or {}
+            primary["agent_outputs"] = agent_outputs
+            return primary
+
+        return {"agent_outputs": agent_outputs, "payload": payload}

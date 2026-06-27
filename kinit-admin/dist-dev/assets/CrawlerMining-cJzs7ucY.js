@@ -1,0 +1,2 @@
+import r from"./DealCrudPage-CQSN1y5W.js";import{l as e,m as o,S as t}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const C=e({name:"DealCrawlerMining",__name:"CrawlerMining",setup(a){return(m,i)=>(o(),t(r,{resource:"crawler-tasks"}))}});export{C as default};
+//# sourceMappingURL=CrawlerMining-cJzs7ucY.js.map

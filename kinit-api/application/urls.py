@@ -13,6 +13,7 @@ from apps.vadmin.workplace.views import app as vadmin_workplace_app
 from apps.vadmin.analysis.views import app as vadmin_analysis_app
 from apps.vadmin.help.views import app as vadmin_help_app
 from apps.vadmin.resource.views import app as vadmin_resource_app
+from apps.deal.views import app as deal_app
 
 
 # 引入应用中的路由
@@ -25,4 +26,5 @@ urlpatterns = [
     {"ApiRouter": vadmin_analysis_app, "prefix": "/vadmin/analysis", "tags": ["数据分析管理"]},
     {"ApiRouter": vadmin_help_app, "prefix": "/vadmin/help", "tags": ["帮助中心管理"]},
     {"ApiRouter": vadmin_resource_app, "prefix": "/vadmin/resource", "tags": ["资源管理"]},
+    {"ApiRouter": deal_app, "prefix": "/deal", "tags": ["DealWarRoom"]},
 ]

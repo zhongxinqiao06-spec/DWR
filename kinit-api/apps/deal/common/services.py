@@ -11,16 +11,19 @@ from sqlalchemy import String, cast, false, func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
-from .registry import DealResourceSpec, RESOURCE_MAP, RESOURCE_SPECS
+from .registry import DealResourceSpec
 
 
-class DealResourceService:
-    def __init__(self, db: AsyncSession):
+class DealCrudService:
+    """Internal CRUD base reused by DealWarRoom module services."""
+
+    def __init__(self, db: AsyncSession, specs: tuple[DealResourceSpec, ...]):
         self.db = db
+        self.specs = specs
+        self.resource_map = {item.slug: item for item in specs}
 
-    @staticmethod
-    def get_spec(slug: str) -> DealResourceSpec:
-        spec = RESOURCE_MAP.get(slug)
+    def get_spec(self, slug: str) -> DealResourceSpec:
+        spec = self.resource_map.get(slug)
         if spec is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="未找到 DealWarRoom 资源")
         return spec
@@ -42,7 +45,7 @@ class DealResourceService:
         return result
 
     @staticmethod
-    def _normalize_value(key: str, value: Any) -> Any:
+    def normalize_value(key: str, value: Any) -> Any:
         if value == "":
             return None
         if key.endswith("_json") and isinstance(value, str):
@@ -53,11 +56,17 @@ class DealResourceService:
         return value
 
     @classmethod
-    def clean_payload(cls, model: type[Any], data: dict[str, Any], user_id: int | None = None, is_update: bool = False) -> dict[str, Any]:
+    def clean_payload(
+        cls,
+        model: type[Any],
+        data: dict[str, Any],
+        user_id: int | None = None,
+        is_update: bool = False,
+    ) -> dict[str, Any]:
         columns = cls.columns(model)
         blocked = {"id", "create_datetime", "update_datetime", "delete_datetime", "is_delete"}
         payload = {
-            key: cls._normalize_value(key, value)
+            key: cls.normalize_value(key, value)
             for key, value in data.items()
             if key in columns and key not in blocked
         }
@@ -69,14 +78,14 @@ class DealResourceService:
         return payload
 
     async def list_records(
-            self,
-            slug: str,
-            page: int = 1,
-            limit: int = 10,
-            keyword: str | None = None,
-            filters: dict[str, Any] | None = None,
-            order_field: str | None = None,
-            order: str | None = None
+        self,
+        slug: str,
+        page: int = 1,
+        limit: int = 10,
+        keyword: str | None = None,
+        filters: dict[str, Any] | None = None,
+        order_field: str | None = None,
+        order: str | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         spec = self.get_spec(slug)
         model = spec.model
@@ -96,7 +105,7 @@ class DealResourceService:
             if key in {"page", "limit", "keyword", "v_order", "v_order_field"} or value in (None, ""):
                 continue
             if key in columns:
-                sql = sql.where(getattr(model, key) == self._normalize_value(key, value))
+                sql = sql.where(getattr(model, key) == self.normalize_value(key, value))
 
         count = (await self.db.execute(select(func.count()).select_from(sql.alias()))).scalar_one()
 
@@ -130,7 +139,13 @@ class DealResourceService:
         await self.db.refresh(obj)
         return self.serialize(obj)
 
-    async def update_record(self, slug: str, data_id: int, data: dict[str, Any], user_id: int | None = None) -> dict[str, Any]:
+    async def update_record(
+        self,
+        slug: str,
+        data_id: int,
+        data: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
         spec = self.get_spec(slug)
         obj = await self.db.get(spec.model, data_id)
         if obj is None or obj.is_delete:
@@ -156,8 +171,7 @@ class DealResourceService:
         await self.db.commit()
         return {"deleted": len(rows), "ids": ids}
 
-    @staticmethod
-    def meta() -> list[dict[str, Any]]:
+    def meta(self) -> list[dict[str, Any]]:
         return [
             {
                 "slug": item.slug,
@@ -167,5 +181,5 @@ class DealResourceService:
                 "searchFields": list(item.search_fields),
                 "description": item.description,
             }
-            for item in RESOURCE_SPECS
+            for item in self.specs
         ]

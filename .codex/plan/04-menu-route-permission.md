@@ -64,3 +64,16 @@
 5. Agent 角色配置基础模型和接口占位。
 6. 数据管理的项目材料库和历史项目库。
 7. 爬虫、向量库、清洗规则保留空态和模型占位。
+## Real Agent Runtime 增量
+
+Agent 能力仍归在“Agent 角色配置”下，不新增一级菜单，避免和现有五个一级菜单重复。
+
+新增二级菜单：
+
+| 菜单 | 路由 | 组件 | 权限码 |
+| --- | --- | --- | --- |
+| 模型供应商配置 | `/deal/agent-config/model-providers` | `views/DealWarRoom/AgentConfig/ModelProvider` | `deal:agent-config:model-provider:view` |
+| Skill DAG 编排 | `/deal/agent-config/skill-dags` | `views/DealWarRoom/AgentConfig/SkillDag` | `deal:agent-config:skill-dag:view` |
+| RAG 调度配置 | `/deal/agent-config/rag-profiles` | `views/DealWarRoom/AgentConfig/RagProfile` | `deal:agent-config:rag-profile:view` |
+
+“工具权限配置”升级为标签页：基础工具权限、MCP Server、MCP Tool、MCP 权限策略；不额外新增 MCP 菜单。MCP 管理动作权限码为 `deal:agent-config:mcp:manage`。

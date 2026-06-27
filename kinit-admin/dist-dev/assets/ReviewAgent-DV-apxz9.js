@@ -1,0 +1,2 @@
+import e from"./DealCrudPage-CQSN1y5W.js";import{l as r,m as t,S as o}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const g=r({name:"DealReviewAgent",__name:"ReviewAgent",setup(m){return(a,p)=>(t(),o(e,{resource:"review-agents"}))}});export{g as default};
+//# sourceMappingURL=ReviewAgent-DV-apxz9.js.map

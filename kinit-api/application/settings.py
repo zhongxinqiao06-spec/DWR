@@ -8,6 +8,17 @@
 import os
 from fastapi.security import OAuth2PasswordBearer
 
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - optional local developer convenience
+    load_dotenv = None
+
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+_PROJECT_DIR = os.path.dirname(_APP_DIR)
+if load_dotenv:
+    load_dotenv(os.path.join(_PROJECT_DIR, ".env.deal.local"), override=False)
+    load_dotenv(os.path.join(_PROJECT_DIR, ".env"), override=False)
+
 """
 系统版本
 """
@@ -26,7 +37,8 @@ DEMO_WHITE_LIST_PATH = [
     "/vadmin/system/dict/types/details",
     "/vadmin/system/settings/tabs",
     "/vadmin/resource/images",
-    "/vadmin/auth/user/export/query/list/to/excel"
+    "/vadmin/auth/user/export/query/list/to/excel",
+    "/deal"
 ]
 """演示功能黑名单（触发异常 status_code=403），黑名单优先级更高"""
 DEMO_BLACK_LIST_PATH = [

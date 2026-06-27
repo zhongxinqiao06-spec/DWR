@@ -16,6 +16,8 @@ CREATE DATABASE IF NOT EXISTS `room_agent`
 USE `room_agent`;
 
 DROP TABLE IF EXISTS `deal_agent_trace_index`;
+DROP TABLE IF EXISTS `deal_agent_run_event`;
+DROP TABLE IF EXISTS `deal_rag_run`;
 DROP TABLE IF EXISTS `deal_intake_decision_report`;
 DROP TABLE IF EXISTS `deal_final_communication_script`;
 DROP TABLE IF EXISTS `deal_confrontation_round`;
@@ -24,10 +26,20 @@ DROP TABLE IF EXISTS `deal_buyer_pressure_test`;
 DROP TABLE IF EXISTS `deal_vendor_initial_assessment`;
 DROP TABLE IF EXISTS `deal_solution_baseline`;
 DROP TABLE IF EXISTS `deal_agent_run_task`;
+DROP TABLE IF EXISTS `deal_rag_profile`;
+DROP TABLE IF EXISTS `deal_mcp_policy`;
+DROP TABLE IF EXISTS `deal_mcp_tool`;
+DROP TABLE IF EXISTS `deal_mcp_server`;
+DROP TABLE IF EXISTS `deal_skill_dag`;
+DROP TABLE IF EXISTS `deal_skill_definition`;
+DROP TABLE IF EXISTS `deal_agent_runtime_profile`;
 DROP TABLE IF EXISTS `deal_buyer_opponent_agent`;
 DROP TABLE IF EXISTS `deal_vendor_advisor_agent`;
 DROP TABLE IF EXISTS `deal_review_agent`;
 DROP TABLE IF EXISTS `deal_output_schema_config`;
+DROP TABLE IF EXISTS `deal_model_deployment`;
+DROP TABLE IF EXISTS `deal_model_api_key`;
+DROP TABLE IF EXISTS `deal_model_provider`;
 DROP TABLE IF EXISTS `deal_model_param_config`;
 DROP TABLE IF EXISTS `deal_tool_permission`;
 DROP TABLE IF EXISTS `deal_prompt_template`;
@@ -726,10 +738,82 @@ CREATE TABLE `deal_tool_permission` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 工具权限配置';
 
+CREATE TABLE `deal_model_provider` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `provider_code` VARCHAR(80) NOT NULL COMMENT '供应商编码',
+  `provider_name` VARCHAR(120) NOT NULL COMMENT '供应商名称',
+  `provider_type` VARCHAR(40) NOT NULL COMMENT '供应商类型',
+  `base_url` VARCHAR(500) DEFAULT NULL COMMENT '基础地址',
+  `auth_type` VARCHAR(40) NOT NULL DEFAULT 'bearer' COMMENT '认证类型',
+  `headers_json` JSON DEFAULT NULL COMMENT '扩展请求头',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `health_status` VARCHAR(40) NOT NULL DEFAULT 'unknown' COMMENT '健康状态',
+  `last_health_at` DATETIME DEFAULT NULL COMMENT '最近健康检查',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_model_provider_code` (`provider_code`),
+  KEY `idx_deal_model_provider_type` (`provider_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型供应商配置';
+
+CREATE TABLE `deal_model_api_key` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `provider_id` BIGINT UNSIGNED NOT NULL COMMENT '供应商ID',
+  `key_name` VARCHAR(120) NOT NULL COMMENT '密钥名称',
+  `key_prefix` VARCHAR(32) DEFAULT NULL COMMENT '密钥前缀',
+  `key_hash` VARCHAR(128) DEFAULT NULL COMMENT '密钥Hash',
+  `key_ciphertext` TEXT DEFAULT NULL COMMENT '密钥密文',
+  `env_var_name` VARCHAR(120) DEFAULT NULL COMMENT '环境变量名',
+  `last_used_at` DATETIME DEFAULT NULL COMMENT '最近使用时间',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_model_api_key_provider` (`provider_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型 API Key';
+
+CREATE TABLE `deal_model_deployment` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `model_code` VARCHAR(100) NOT NULL COMMENT '模型部署编码',
+  `provider_id` BIGINT UNSIGNED NOT NULL COMMENT '供应商ID',
+  `api_key_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'API Key ID',
+  `model_name` VARCHAR(120) NOT NULL COMMENT '模型名',
+  `model_type` VARCHAR(40) NOT NULL DEFAULT 'chat' COMMENT '模型类型',
+  `model_icon_url` VARCHAR(500) DEFAULT NULL COMMENT '模型图片',
+  `supports_stream` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '支持流式',
+  `supports_tool_call` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '支持工具调用',
+  `supports_json_mode` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '支持JSON模式',
+  `context_window` INT DEFAULT NULL COMMENT '上下文窗口',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_model_deployment_code` (`model_code`),
+  KEY `idx_deal_model_deployment_provider` (`provider_id`),
+  KEY `idx_deal_model_deployment_key` (`api_key_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型部署配置';
+
 CREATE TABLE `deal_model_param_config` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `config_name` VARCHAR(120) NOT NULL COMMENT '配置名称',
   `model_name` VARCHAR(120) NOT NULL COMMENT '模型名',
+  `model_deployment_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型部署ID',
   `temperature` DECIMAL(4,2) DEFAULT 0.30 COMMENT '温度',
   `max_tokens` INT DEFAULT 2000 COMMENT '最大输出',
   `timeout_seconds` INT DEFAULT 60 COMMENT '超时秒',
@@ -743,7 +827,8 @@ CREATE TABLE `deal_model_param_config` (
   `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_model_param_deployment` (`model_deployment_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型参数配置';
 
 CREATE TABLE `deal_output_schema_config` (
@@ -773,6 +858,7 @@ CREATE TABLE `deal_vendor_advisor_agent` (
   `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -783,7 +869,8 @@ CREATE TABLE `deal_vendor_advisor_agent` (
   `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
   PRIMARY KEY (`id`),
-  KEY `idx_deal_vendor_agent_type` (`advisor_type`)
+  KEY `idx_deal_vendor_agent_type` (`advisor_type`),
+  KEY `idx_deal_vendor_agent_runtime` (`runtime_profile_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='乙方顾问 Agent';
 
 CREATE TABLE `deal_buyer_opponent_agent` (
@@ -794,6 +881,7 @@ CREATE TABLE `deal_buyer_opponent_agent` (
   `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -803,7 +891,8 @@ CREATE TABLE `deal_buyer_opponent_agent` (
   `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_buyer_agent_runtime` (`runtime_profile_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='甲方对抗 Agent';
 
 CREATE TABLE `deal_review_agent` (
@@ -813,6 +902,7 @@ CREATE TABLE `deal_review_agent` (
   `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -822,18 +912,189 @@ CREATE TABLE `deal_review_agent` (
   `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_review_agent_runtime` (`runtime_profile_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='裁判复盘 Agent';
+
+CREATE TABLE `deal_skill_definition` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `skill_code` VARCHAR(100) NOT NULL COMMENT 'Skill编码',
+  `skill_name` VARCHAR(120) NOT NULL COMMENT 'Skill名称',
+  `skill_type` VARCHAR(40) NOT NULL COMMENT 'Skill类型',
+  `description` TEXT DEFAULT NULL COMMENT '说明',
+  `input_schema_json` JSON DEFAULT NULL COMMENT '输入Schema',
+  `output_schema_json` JSON DEFAULT NULL COMMENT '输出Schema',
+  `config_json` JSON DEFAULT NULL COMMENT '配置',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_skill_code` (`skill_code`),
+  KEY `idx_deal_skill_type` (`skill_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Skill 定义';
+
+CREATE TABLE `deal_skill_dag` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `dag_code` VARCHAR(100) NOT NULL COMMENT 'DAG编码',
+  `dag_name` VARCHAR(120) NOT NULL COMMENT 'DAG名称',
+  `agent_camp` VARCHAR(40) NOT NULL DEFAULT 'shared' COMMENT '适用阵营',
+  `scenario` VARCHAR(80) NOT NULL DEFAULT 'general' COMMENT '业务场景',
+  `graph_json` JSON NOT NULL COMMENT 'DAG图',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `version` VARCHAR(40) NOT NULL DEFAULT 'v1' COMMENT '版本',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_skill_dag_code` (`dag_code`),
+  KEY `idx_deal_skill_dag_camp` (`agent_camp`),
+  KEY `idx_deal_skill_dag_scenario` (`scenario`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Skill DAG 编排';
+
+CREATE TABLE `deal_mcp_server` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `server_code` VARCHAR(100) NOT NULL COMMENT 'Server编码',
+  `server_name` VARCHAR(120) NOT NULL COMMENT 'Server名称',
+  `transport` VARCHAR(40) NOT NULL DEFAULT 'builtin' COMMENT '传输方式',
+  `endpoint` VARCHAR(500) DEFAULT NULL COMMENT 'HTTP地址',
+  `command` VARCHAR(500) DEFAULT NULL COMMENT 'stdio命令',
+  `env_json` JSON DEFAULT NULL COMMENT '环境变量',
+  `auth_json` JSON DEFAULT NULL COMMENT '认证配置',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `health_status` VARCHAR(40) NOT NULL DEFAULT 'unknown' COMMENT '健康状态',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_mcp_server_code` (`server_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MCP Server 注册';
+
+CREATE TABLE `deal_mcp_tool` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `server_id` BIGINT UNSIGNED NOT NULL COMMENT 'Server ID',
+  `tool_code` VARCHAR(100) NOT NULL COMMENT 'Tool编码',
+  `tool_name` VARCHAR(120) NOT NULL COMMENT 'Tool名称',
+  `tool_type` VARCHAR(40) NOT NULL DEFAULT 'builtin' COMMENT 'Tool类型',
+  `risk_level` VARCHAR(40) NOT NULL DEFAULT 'low' COMMENT '风险等级',
+  `input_schema_json` JSON DEFAULT NULL COMMENT '输入Schema',
+  `output_schema_json` JSON DEFAULT NULL COMMENT '输出Schema',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_mcp_tool_server` (`server_id`),
+  KEY `idx_deal_mcp_tool_code` (`tool_code`),
+  KEY `idx_deal_mcp_tool_type` (`tool_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MCP Tool 注册';
+
+CREATE TABLE `deal_mcp_policy` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `policy_code` VARCHAR(100) NOT NULL COMMENT '策略编码',
+  `policy_name` VARCHAR(120) NOT NULL COMMENT '策略名称',
+  `agent_camp` VARCHAR(40) NOT NULL DEFAULT 'shared' COMMENT '适用阵营',
+  `allowed_tool_codes_json` JSON DEFAULT NULL COMMENT '允许工具',
+  `denied_tool_codes_json` JSON DEFAULT NULL COMMENT '拒绝工具',
+  `max_risk_level` VARCHAR(40) NOT NULL DEFAULT 'medium' COMMENT '最高风险等级',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_mcp_policy_code` (`policy_code`),
+  KEY `idx_deal_mcp_policy_camp` (`agent_camp`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MCP 权限策略';
+
+CREATE TABLE `deal_rag_profile` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `profile_code` VARCHAR(100) NOT NULL COMMENT 'RAG配置编码',
+  `profile_name` VARCHAR(120) NOT NULL COMMENT 'RAG配置名称',
+  `collection_ids_json` JSON DEFAULT NULL COMMENT '集合ID列表',
+  `top_k` INT NOT NULL DEFAULT 5 COMMENT '召回数量',
+  `query_rewrite_model_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Query改写模型',
+  `rerank_model_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Rerank模型',
+  `prompt_template` TEXT DEFAULT NULL COMMENT '上下文模板',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_rag_profile_code` (`profile_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RAG 调度配置';
+
+CREATE TABLE `deal_agent_runtime_profile` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `profile_code` VARCHAR(100) NOT NULL COMMENT 'Runtime Profile编码',
+  `profile_name` VARCHAR(120) NOT NULL COMMENT 'Runtime Profile名称',
+  `agent_camp` VARCHAR(40) NOT NULL DEFAULT 'shared' COMMENT '适用阵营',
+  `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
+  `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
+  `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
+  `skill_dag_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'SkillDAG ID',
+  `rag_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'RAG Profile ID',
+  `mcp_policy_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'MCP Policy ID',
+  `runtime_config_json` JSON DEFAULT NULL COMMENT '运行配置',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_runtime_profile_code` (`profile_code`),
+  KEY `idx_deal_runtime_profile_camp` (`agent_camp`),
+  KEY `idx_deal_runtime_profile_model_param` (`model_param_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent Runtime Profile';
 
 CREATE TABLE `deal_agent_run_task` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `run_code` VARCHAR(80) DEFAULT NULL COMMENT '运行编码',
   `project_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '项目ID',
   `agent_type` VARCHAR(60) NOT NULL COMMENT 'Agent类型',
   `agent_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Agent ID',
-  `task_status` VARCHAR(40) NOT NULL DEFAULT 'mocked' COMMENT '任务状态',
+  `scenario` VARCHAR(80) DEFAULT NULL COMMENT '运行场景',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
+  `task_status` VARCHAR(40) NOT NULL DEFAULT 'pending' COMMENT '任务状态',
   `input_ref` VARCHAR(200) DEFAULT NULL COMMENT '输入引用',
   `output_ref` VARCHAR(200) DEFAULT NULL COMMENT '输出引用',
   `mock_result_json` JSON DEFAULT NULL COMMENT 'Mock结果',
+  `final_output_json` JSON DEFAULT NULL COMMENT '最终输出',
+  `error_message` TEXT DEFAULT NULL COMMENT '错误信息',
+  `stream_enabled` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否流式',
   `started_at` DATETIME DEFAULT NULL COMMENT '开始时间',
   `finished_at` DATETIME DEFAULT NULL COMMENT '完成时间',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
@@ -845,9 +1106,66 @@ CREATE TABLE `deal_agent_run_task` (
   `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_agent_run_code` (`run_code`),
   KEY `idx_deal_agent_run_project` (`project_id`),
-  KEY `idx_deal_agent_run_type` (`agent_type`)
+  KEY `idx_deal_agent_run_type` (`agent_type`),
+  KEY `idx_deal_agent_run_scenario` (`scenario`),
+  KEY `idx_deal_agent_run_runtime` (`runtime_profile_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 运行任务';
+
+CREATE TABLE `deal_agent_run_event` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `run_id` BIGINT UNSIGNED NOT NULL COMMENT '运行任务ID',
+  `run_code` VARCHAR(80) NOT NULL COMMENT '运行编码',
+  `project_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '项目ID',
+  `event_type` VARCHAR(40) NOT NULL COMMENT '事件类型',
+  `node_id` VARCHAR(100) DEFAULT NULL COMMENT '节点ID',
+  `sequence` INT NOT NULL DEFAULT 0 COMMENT '事件序号',
+  `content` TEXT DEFAULT NULL COMMENT 'Token或文本',
+  `payload_json` JSON DEFAULT NULL COMMENT '事件载荷',
+  `trace_id` VARCHAR(120) DEFAULT NULL COMMENT 'Trace ID',
+  `happened_at` DATETIME DEFAULT NULL COMMENT '发生时间',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_run_event_run` (`run_id`),
+  KEY `idx_deal_run_event_code` (`run_code`),
+  KEY `idx_deal_run_event_project` (`project_id`),
+  KEY `idx_deal_run_event_type` (`event_type`),
+  KEY `idx_deal_run_event_node` (`node_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 运行事件';
+
+CREATE TABLE `deal_rag_run` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `run_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '运行任务ID',
+  `run_code` VARCHAR(80) DEFAULT NULL COMMENT '运行编码',
+  `profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'RAG Profile ID',
+  `project_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '项目ID',
+  `query_text` VARCHAR(500) NOT NULL COMMENT '检索问题',
+  `collection_ids_json` JSON DEFAULT NULL COMMENT '集合ID',
+  `hits_json` JSON DEFAULT NULL COMMENT '检索命中',
+  `latency_ms` INT DEFAULT NULL COMMENT '耗时毫秒',
+  `retrieval_backend` VARCHAR(60) NOT NULL DEFAULT 'redis_kv_mysql_fallback' COMMENT '检索后端',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_rag_run_run` (`run_id`),
+  KEY `idx_deal_rag_run_code` (`run_code`),
+  KEY `idx_deal_rag_run_project` (`project_id`),
+  KEY `idx_deal_rag_run_profile` (`profile_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RAG 检索运行记录';
 
 CREATE TABLE `deal_solution_baseline` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -1058,7 +1376,11 @@ VALUES
 (24,'Agent 角色配置','工具权限配置','/deal/agent-config/tool-permissions','deal:agent-config:tool-permission:view','P0','views/DealWarRoom/AgentConfig/ToolPermission',24),
 (25,'Agent 角色配置','模型参数配置','/deal/agent-config/model-params','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelParam',25),
 (26,'Agent 角色配置','输出 Schema 配置','/deal/agent-config/output-schemas','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/OutputSchema',26),
-(27,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',27);
+(27,'Agent 角色配置','模型供应商配置','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
+(28,'Agent 角色配置','Skill DAG 编排','/deal/agent-config/skill-dags','deal:agent-config:skill-dag:view','P0','views/DealWarRoom/AgentConfig/SkillDag',28),
+(29,'Agent 角色配置','RAG 调度配置','/deal/agent-config/rag-profiles','deal:agent-config:rag-profile:view','P0','views/DealWarRoom/AgentConfig/RagProfile',29),
+(30,'Agent 角色配置','MCP 管理','/deal/agent-config/tool-permissions','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/ToolPermission',30),
+(31,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',31);
 
 INSERT INTO `deal_opportunity_project`
 (`id`,`project_name`,`customer_name`,`customer_industry`,`customer_type`,`budget_range`,`expected_amount`,`expected_cycle_days`,`project_stage`,`source_channel`,`summary`,`sort`)
@@ -1241,11 +1563,54 @@ VALUES
 (2,'baseline_reader','reader','vendor_advisor,review_agent','{"read":["deal_solution_baseline","deal_legal_redline"]}',1,2),
 (3,'report_writer','writer','review_agent','{"write":["deal_intake_decision_report","deal_final_communication_script"]}',1,3);
 
-INSERT INTO `deal_model_param_config`
-(`id`,`config_name`,`model_name`,`temperature`,`max_tokens`,`timeout_seconds`,`retry_count`,`extra_json`,`sort`)
+INSERT INTO `deal_model_provider`
+(`id`,`provider_code`,`provider_name`,`provider_type`,`base_url`,`auth_type`,`headers_json`,`enabled`,`health_status`,`sort`)
 VALUES
-(1,'稳健结构化输出','mock-llm-local',0.20,1800,30,1,'{"responseFormat":"json","mock":true}',1),
-(2,'甲方施压生成','mock-llm-local',0.60,1200,30,1,'{"responseFormat":"json","mock":true}',2);
+(1,'mock','Mock 本地模型','mock',NULL,'none',NULL,0,'ok',99),
+(2,'deepseek','DeepSeek OpenAI Compatible','deepseek','https://api.deepseek.com','bearer',NULL,1,'unknown',2),
+(3,'zhipu','智谱 GLM OpenAI Compatible','zhipu','https://open.bigmodel.cn/api/paas/v4','bearer',NULL,1,'unknown',3),
+(4,'dashscope','通义千问兼容模式','dashscope','https://dashscope.aliyuncs.com/compatible-mode/v1','bearer',NULL,1,'unknown',4),
+(5,'vllm_local','本地 vLLM','vllm','http://127.0.0.1:8000','bearer',NULL,0,'unknown',5),
+(6,'ollama','本地 Ollama','ollama','http://127.0.0.1:11434','none',NULL,1,'unknown',6),
+(7,'open-ainext','open-ainext','openai_next','https://api.openai-next.com/v1','bearer',NULL,1,'unknown',1);
+
+INSERT INTO `deal_model_api_key`
+(`id`,`provider_id`,`key_name`,`key_prefix`,`key_hash`,`key_ciphertext`,`env_var_name`,`status`,`sort`)
+VALUES
+(1,2,'DeepSeek 环境变量 Key',NULL,NULL,NULL,'DEEPSEEK_API_KEY',1,1),
+(2,3,'智谱 GLM 环境变量 Key',NULL,NULL,NULL,'ZHIPU_API_KEY',1,2),
+(3,4,'通义兼容模式环境变量 Key',NULL,NULL,NULL,'DASHSCOPE_API_KEY',1,3),
+(4,7,'open-ainext 数据库 Key',NULL,NULL,NULL,NULL,1,4);
+
+INSERT INTO `deal_model_deployment`
+(`id`,`model_code`,`provider_id`,`api_key_id`,`model_name`,`model_type`,`model_icon_url`,`supports_stream`,`supports_tool_call`,`supports_json_mode`,`context_window`,`status`,`sort`)
+VALUES
+(1,'zhipu_glm4.7',3,2,'glm-4.7','chat',NULL,1,1,1,128000,1,1),
+(2,'ollama_deepseek_r1',6,NULL,'deepseek-r1:latest','chat',NULL,1,0,0,8192,1,2),
+(3,'zhipu_glm5.1',3,2,'glm-5.1','chat',NULL,1,1,1,128000,1,3),
+(4,'deepseek-v4-flash',2,1,'deepseek-v4-flash','chat',NULL,1,1,1,128000,1,4),
+(5,'deepseek-v4-pro',2,1,'deepseek-v4-pro','chat',NULL,1,1,1,128000,1,5),
+(6,'gpt-5.5',7,4,'gpt-5.5','chat',NULL,1,1,1,128000,1,6),
+(7,'gpt-5.4',7,4,'gpt-5.4','chat',NULL,1,1,1,128000,1,7),
+(8,'gpt-5.4-pro',7,4,'gpt-5.4-pro','chat',NULL,1,1,1,128000,1,8),
+(9,'gpt-5.4-mini',7,4,'gpt-5.4-mini','chat',NULL,1,1,1,128000,1,9),
+(10,'gpt-5.3-codex',7,4,'gpt-5.3-codex','chat',NULL,1,1,1,128000,1,10),
+(11,'gpt-5.2',7,4,'gpt-5.2','chat',NULL,1,1,1,128000,1,11),
+(12,'gpt-5',7,4,'gpt-5','chat',NULL,1,1,1,128000,1,12),
+(13,'gpt-4.1',7,4,'gpt-4.1','chat',NULL,1,1,1,128000,1,13),
+(14,'gpt-4o',7,4,'gpt-4o','chat',NULL,1,1,1,128000,1,14),
+(15,'claude-opus-4-7',7,4,'claude-opus-4-7','chat',NULL,1,1,1,200000,1,15),
+(16,'claude-sonnet-4-6',7,4,'claude-sonnet-4-6','chat',NULL,1,1,1,200000,1,16),
+(17,'gemini-3.1-pro-preview',7,4,'gemini-3.1-pro-preview','chat',NULL,1,1,1,128000,1,17),
+(18,'gemini-2.5-pro',7,4,'gemini-2.5-pro','chat',NULL,1,1,1,128000,1,18),
+(19,'qwen-plus-compatible',4,3,'qwen-plus','chat',NULL,1,1,1,128000,0,19),
+(20,'vllm-local-chat',5,NULL,'local-chat','chat',NULL,1,1,1,32768,0,20);
+
+INSERT INTO `deal_model_param_config`
+(`id`,`config_name`,`model_name`,`model_deployment_id`,`temperature`,`max_tokens`,`timeout_seconds`,`retry_count`,`extra_json`,`sort`)
+VALUES
+(1,'稳健结构化输出','deepseek-v4-pro',5,0.20,1800,60,1,'{"responseFormat":"json","defaultModel":"deepseek-v4-pro"}',1),
+(2,'甲方施压生成','deepseek-v4-pro',5,0.60,1200,60,1,'{"responseFormat":"json","defaultModel":"deepseek-v4-pro"}',2);
 
 INSERT INTO `deal_output_schema_config`
 (`id`,`schema_name`,`schema_type`,`version`,`schema_json`,`example_json`,`enabled`,`sort`)
@@ -1254,25 +1619,74 @@ VALUES
 (2,'甲方压力测试 Schema','pressure_test','v1','{"type":"object","required":["pressureType","buyerAction","riskHint"],"properties":{"pressureType":{"type":"string"},"buyerAction":{"type":"string"},"riskHint":{"type":"string"}}}','{"pressureType":"price","buyerAction":"要求降价","riskHint":"低毛利"}',1,2),
 (3,'裁判复盘报告 Schema','review_report','v1','{"type":"object","required":["decision","score","riskRedlines"],"properties":{"decision":{"type":"string"},"score":{"type":"number"},"riskRedlines":{"type":"array"}}}','{"decision":"conditional_accept","score":76,"riskRedlines":["尾款账期"]}',1,3);
 
-INSERT INTO `deal_vendor_advisor_agent`
-(`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`enabled`,`sort`)
+INSERT INTO `deal_skill_definition`
+(`id`,`skill_code`,`skill_name`,`skill_type`,`description`,`input_schema_json`,`output_schema_json`,`config_json`,`enabled`,`sort`)
 VALUES
-(1,'技术顾问 Agent','technical',1,1,1,1,1,1),
-(2,'交付顾问 Agent','delivery',2,1,1,1,1,2),
-(3,'财务顾问 Agent','finance',3,1,1,1,1,3),
-(4,'法务顾问 Agent','legal',4,1,1,1,1,4),
-(5,'销售顾问 Agent','sales',5,1,1,1,1,5),
-(6,'总经理决策 Agent','executive',6,1,1,1,1,6);
+(1,'vendor_initial_assessment','乙方初评 Skill','skill','汇总技术、交付、财务、法务、销售、总经理视角。','{"type":"object"}','{"type":"object"}','{"camp":"vendor"}',1,1),
+(2,'buyer_pressure_simulation','甲方压力模拟 Skill','skill','模拟压价、压周期、扩范围、卡验收、压付款、质疑报价。','{"type":"object"}','{"type":"object"}','{"camp":"buyer"}',1,2),
+(3,'decision_review','裁判复盘 Skill','skill','输出接单决策、报价策略、让步路径和沟通话术。','{"type":"object"}','{"type":"object"}','{"camp":"review"}',1,3);
+
+INSERT INTO `deal_skill_dag`
+(`id`,`dag_code`,`dag_name`,`agent_camp`,`scenario`,`graph_json`,`enabled`,`version`,`sort`)
+VALUES
+(1,'vendor_assessment_default','乙方初评默认 DAG','vendor','vendor_assessment','{"nodes":[{"id":"rag_context","type":"rag","label":"检索项目上下文"},{"id":"cost_calc","type":"mcp_tool","tool_code":"cost_pricing_calc","label":"计算成本报价"},{"id":"llm_assessment","type":"llm","label":"生成乙方初评"},{"id":"structured_output","type":"output","label":"结构化初评结果"}],"edges":[{"from":"rag_context","to":"cost_calc"},{"from":"cost_calc","to":"llm_assessment"},{"from":"llm_assessment","to":"structured_output"}]}',1,'v1',1),
+(2,'buyer_pressure_default','甲方压力默认 DAG','buyer','pressure_test','{"nodes":[{"id":"rag_context","type":"rag","label":"检索历史压力场景"},{"id":"concession_match","type":"mcp_tool","tool_code":"sales_concession_match","label":"匹配让步策略"},{"id":"llm_pressure","type":"llm","label":"生成甲方压力动作"},{"id":"structured_output","type":"output","label":"结构化压力测试结果"}],"edges":[{"from":"rag_context","to":"concession_match"},{"from":"concession_match","to":"llm_pressure"},{"from":"llm_pressure","to":"structured_output"}]}',1,'v1',2),
+(3,'review_report_default','裁判复盘默认 DAG','review','decision_report','{"nodes":[{"id":"rag_context","type":"rag","label":"检索复盘上下文"},{"id":"legal_check","type":"mcp_tool","tool_code":"legal_redline_check","label":"检查法务红线"},{"id":"llm_review","type":"llm","label":"生成接单决策"},{"id":"structured_output","type":"output","label":"结构化决策报告"}],"edges":[{"from":"rag_context","to":"legal_check"},{"from":"legal_check","to":"llm_review"},{"from":"llm_review","to":"structured_output"}]}',1,'v1',3);
+
+INSERT INTO `deal_mcp_server`
+(`id`,`server_code`,`server_name`,`transport`,`endpoint`,`command`,`env_json`,`auth_json`,`enabled`,`health_status`,`sort`)
+VALUES
+(1,'deal_builtin','DealWarRoom 内置业务工具','builtin',NULL,NULL,NULL,NULL,1,'ok',1),
+(2,'external_http_demo','外部 HTTP MCP 示例','http','http://127.0.0.1:7010/mcp/tools/call',NULL,NULL,'{"type":"none"}',0,'unknown',2);
+
+INSERT INTO `deal_mcp_tool`
+(`id`,`server_id`,`tool_code`,`tool_name`,`tool_type`,`risk_level`,`input_schema_json`,`output_schema_json`,`enabled`,`sort`)
+VALUES
+(1,1,'project_summary','项目摘要','builtin','low','{"type":"object","properties":{"project_id":{"type":"integer"}}}','{"type":"object"}',1,1),
+(2,1,'history_project_search','历史项目检索','builtin','low','{"type":"object","properties":{"keyword":{"type":"string"}}}','{"type":"object"}',1,2),
+(3,1,'cost_pricing_calc','成本报价计算','builtin','medium','{"type":"object","properties":{"person_days":{"type":"number"}}}','{"type":"object"}',1,3),
+(4,1,'legal_redline_check','法务红线检查','builtin','medium','{"type":"object"}','{"type":"object"}',1,4),
+(5,1,'sales_concession_match','让步策略匹配','builtin','medium','{"type":"object"}','{"type":"object"}',1,5),
+(6,1,'rag_search','RAG 检索','builtin','low','{"type":"object","properties":{"query":{"type":"string"}}}','{"type":"object"}',1,6);
+
+INSERT INTO `deal_mcp_policy`
+(`id`,`policy_code`,`policy_name`,`agent_camp`,`allowed_tool_codes_json`,`denied_tool_codes_json`,`max_risk_level`,`enabled`,`sort`)
+VALUES
+(1,'vendor_default_policy','乙方顾问默认 MCP 策略','vendor','["project_summary","history_project_search","cost_pricing_calc","legal_redline_check","sales_concession_match","rag_search"]','[]','medium',1,1),
+(2,'buyer_default_policy','甲方对抗默认 MCP 策略','buyer','["project_summary","history_project_search","sales_concession_match","rag_search"]','["cost_pricing_calc"]','medium',1,2),
+(3,'review_default_policy','裁判复盘默认 MCP 策略','review','["project_summary","history_project_search","cost_pricing_calc","legal_redline_check","sales_concession_match","rag_search"]','[]','high',1,3);
+
+INSERT INTO `deal_rag_profile`
+(`id`,`profile_code`,`profile_name`,`collection_ids_json`,`top_k`,`query_rewrite_model_id`,`rerank_model_id`,`prompt_template`,`enabled`,`sort`)
+VALUES
+(1,'project_materials_default','项目材料与历史项目默认 RAG','[1]',5,NULL,NULL,'请只引用项目材料、历史项目和切块检索命中的事实，不要编造合同条件。',1,1);
+
+INSERT INTO `deal_agent_runtime_profile`
+(`id`,`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`runtime_config_json`,`enabled`,`sort`)
+VALUES
+(1,'vendor_default_runtime','乙方顾问默认 Runtime','vendor',1,1,1,1,1,1,'{"stream":true,"jsonMode":true}',1,1),
+(2,'buyer_default_runtime','甲方对抗默认 Runtime','buyer',2,2,2,2,1,2,'{"stream":true,"pressureTypes":["price","schedule","scope","acceptance","payment","challenge"]}',1,2),
+(3,'review_default_runtime','裁判复盘默认 Runtime','review',1,3,3,3,1,3,'{"stream":true,"jsonMode":true}',1,3);
+
+INSERT INTO `deal_vendor_advisor_agent`
+(`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
+VALUES
+(1,'技术顾问 Agent','technical',1,1,1,1,1,1,1),
+(2,'交付顾问 Agent','delivery',2,1,1,1,1,1,2),
+(3,'财务顾问 Agent','finance',3,1,1,1,1,1,3),
+(4,'法务顾问 Agent','legal',4,1,1,1,1,1,4),
+(5,'销售顾问 Agent','sales',5,1,1,1,1,1,5),
+(6,'总经理决策 Agent','executive',6,1,1,1,1,1,6);
 
 INSERT INTO `deal_buyer_opponent_agent`
-(`id`,`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`enabled`,`sort`)
+(`id`,`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
 VALUES
-(1,'强势采购甲方对抗 Agent',1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,1,1);
+(1,'强势采购甲方对抗 Agent',1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,2,1,1);
 
 INSERT INTO `deal_review_agent`
-(`id`,`agent_name`,`review_dimensions_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`enabled`,`sort`)
+(`id`,`agent_name`,`review_dimensions_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
 VALUES
-(1,'项目接单裁判复盘 Agent','["profit","delivery","legal","cashflow","deal_probability","communication_quality"]',3,1,3,1,1);
+(1,'项目接单裁判复盘 Agent','["profit","delivery","legal","cashflow","deal_probability","communication_quality"]',3,1,3,3,1,1);
 
 INSERT INTO `deal_solution_baseline`
 (`id`,`project_id`,`quote_floor`,`quote_target`,`cycle_floor_days`,`scope_boundary_json`,`payment_baseline_json`,`acceptance_baseline_json`,`legal_redline_json`,`version`,`sort`)
@@ -1299,11 +1713,24 @@ VALUES
 'high','mocked',1);
 
 INSERT INTO `deal_agent_run_task`
-(`id`,`project_id`,`agent_type`,`agent_id`,`task_status`,`input_ref`,`output_ref`,`mock_result_json`,`started_at`,`finished_at`,`sort`)
+(`id`,`run_code`,`project_id`,`agent_type`,`agent_id`,`scenario`,`runtime_profile_id`,`task_status`,`input_ref`,`output_ref`,`mock_result_json`,`final_output_json`,`stream_enabled`,`started_at`,`finished_at`,`sort`)
 VALUES
-(1,1,'vendor_advisor',1,'mocked','mongo:agent_input:1','mongo:agent_output:1','{"summary":"技术可承接但需要冻结ERP接口字段"}','2026-06-27 09:30:00','2026-06-27 09:30:02',1),
-(2,1,'buyer_opponent',1,'mocked','mongo:agent_input:2','mongo:agent_output:2','{"pressureType":"price","buyerAction":"压到95万"}','2026-06-27 09:35:00','2026-06-27 09:35:02',2),
-(3,1,'review_agent',1,'mocked','mongo:agent_input:3','mongo:agent_output:3','{"decision":"conditional_accept","score":76}','2026-06-27 10:10:00','2026-06-27 10:10:02',3);
+(1,'deal-run-seed-vendor',1,'vendor_advisor',1,'vendor_assessment',1,'succeeded','runtime://seed/vendor/input','runtime://seed/vendor/output','{"runtime":"real","provider":"mock"}','{"summary":"技术可承接但需要冻结ERP接口字段"}',1,'2026-06-27 09:30:00','2026-06-27 09:30:02',1),
+(2,'deal-run-seed-buyer',1,'buyer_opponent',1,'pressure_test',2,'succeeded','runtime://seed/buyer/input','runtime://seed/buyer/output','{"runtime":"real","provider":"mock"}','{"pressureType":"price","buyerAction":"压到95万"}',1,'2026-06-27 09:35:00','2026-06-27 09:35:02',2),
+(3,'deal-run-seed-review',1,'review_agent',1,'decision_report',3,'succeeded','runtime://seed/review/input','runtime://seed/review/output','{"runtime":"real","provider":"mock"}','{"decision":"conditional_accept","score":76}',1,'2026-06-27 10:10:00','2026-06-27 10:10:02',3);
+
+INSERT INTO `deal_agent_run_event`
+(`id`,`run_id`,`run_code`,`project_id`,`event_type`,`node_id`,`sequence`,`content`,`payload_json`,`trace_id`,`happened_at`,`sort`)
+VALUES
+(1,1,'deal-run-seed-vendor',1,'run_started',NULL,1,NULL,'{"scenario":"vendor_assessment"}','deal-run-seed-vendor','2026-06-27 09:30:00',1),
+(2,1,'deal-run-seed-vendor',1,'retrieval','rag_context',2,NULL,'{"hits":[{"chunk_key":"deal:vector:project_materials_demo:chunk:req-001-0001","text":"一期范围包括供应商门户、订单协同、基础报表和 ERP 对接。"}]}','deal-run-seed-vendor','2026-06-27 09:30:01',2),
+(3,1,'deal-run-seed-vendor',1,'token','llm_assessment',3,'乙方初评：有条件可承接。',NULL,'deal-run-seed-vendor','2026-06-27 09:30:02',3),
+(4,1,'deal-run-seed-vendor',1,'done',NULL,4,NULL,'{"output":{"decision":"conditional_accept"}}','deal-run-seed-vendor','2026-06-27 09:30:02',4);
+
+INSERT INTO `deal_rag_run`
+(`id`,`run_id`,`run_code`,`profile_id`,`project_id`,`query_text`,`collection_ids_json`,`hits_json`,`latency_ms`,`retrieval_backend`,`sort`)
+VALUES
+(1,1,'deal-run-seed-vendor',1,1,'供应链协同平台 60 天上线 验收 付款','[1]','[{"chunk_key":"deal:vector:project_materials_demo:chunk:req-001-0001","text":"一期范围包括供应商门户、订单协同、基础报表和 ERP 对接。"}]',12,'redis_kv_mysql_fallback',1);
 
 INSERT INTO `deal_confrontation_round`
 (`id`,`project_id`,`round_no`,`pressure_type`,`buyer_action`,`advisor_suggestion_json`,`user_strategy`,`external_reply`,`round_result`,`risk_delta_json`,`sort`)

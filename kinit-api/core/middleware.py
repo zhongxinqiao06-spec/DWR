@@ -128,6 +128,7 @@ def register_demo_env_middleware(app: FastAPI):
     @app.middleware("http")
     async def demo_env_middleware(request: Request, call_next):
         path = request.scope.get("path")
+        allow_demo_write = any(path == item or path.startswith(f"{item}/") for item in DEMO_WHITE_LIST_PATH)
         if request.method != "GET":
             print("路由：", path, request.method)
         if DEMO and request.method != "GET":
@@ -137,7 +138,7 @@ def register_demo_env_middleware(app: FastAPI):
                     code=status.HTTP_403_FORBIDDEN,
                     msg="演示环境，禁止操作"
                 )
-            elif path not in DEMO_WHITE_LIST_PATH:
+            elif not allow_demo_write:
                 return ErrorResponse(msg="演示环境，禁止操作")
         return await call_next(request)
 
