@@ -43,14 +43,14 @@ VALUES
 (9035,'付款施压策略',NULL,NULL,'views/DealWarRoom/BuyerConfig/PaymentPressure','payment-pressure-strategies',0,0,60,'1',9003,'deal:buyer:payment-pressure:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9036,'质疑话术库',NULL,NULL,'views/DealWarRoom/BuyerConfig/ChallengeScript','challenge-scripts',0,0,70,'1',9003,'deal:buyer:challenge-script:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
-(9040,'Agent 编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/AgentOrchestration','orchestration',0,0,10,'1',9004,'deal:agent-config:orchestration:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9041,'模型与密钥',NULL,NULL,'views/DealWarRoom/AgentConfig/ModelProvider','model-providers',0,0,20,'1',9004,'deal:agent-config:model-provider:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9042,'能力编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/CapabilityCenter','capabilities',0,0,30,'1',9004,'deal:agent-config:capability:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9041,'模型与密钥',NULL,NULL,'views/DealWarRoom/AgentConfig/ModelProvider','model-providers',0,0,10,'1',9004,'deal:agent-config:model-provider:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9042,'能力编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/CapabilityCenter','capabilities',0,0,20,'1',9004,'deal:agent-config:capability:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9040,'Agent 编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/AgentOrchestration','orchestration',0,0,30,'1',9004,'deal:agent-config:orchestration:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
 (9043,'乙方顾问 Agent',NULL,NULL,NULL,NULL,0,0,10,'2',9040,'deal:agent-config:vendor-advisor:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9044,'甲方对抗 Agent',NULL,NULL,NULL,NULL,0,0,20,'2',9040,'deal:agent-config:buyer-opponent:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9045,'裁判复盘 Agent',NULL,NULL,NULL,NULL,0,0,30,'2',9040,'deal:agent-config:review-agent:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9046,'Runtime Profile',NULL,NULL,NULL,NULL,0,0,40,'2',9040,'deal:agent-config:runtime-profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9046,'运行配置档案',NULL,NULL,NULL,NULL,0,0,40,'2',9040,'deal:agent-config:runtime-profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9047,'模型参数配置',NULL,NULL,NULL,NULL,0,0,10,'2',9041,'deal:agent-config:model-param:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9048,'模型部署配置',NULL,NULL,NULL,NULL,0,0,20,'2',9041,'deal:agent-config:model-deployment:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9049,'模型 Key 配置',NULL,NULL,NULL,NULL,0,0,30,'2',9041,'deal:agent-config:model-api-key:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),

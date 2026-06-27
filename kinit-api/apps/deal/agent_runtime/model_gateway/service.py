@@ -83,7 +83,6 @@ class ModelGatewayService:
         if provider.provider_type == "mock":
             provider.health_status = "ok"
             provider.last_health_at = datetime.now()
-            await self.db.commit()
             return {"status": "ok", "provider": provider.provider_code}
 
         url = (provider.base_url or "").rstrip("/")
@@ -93,10 +92,8 @@ class ModelGatewayService:
             provider.health_status = "ok" if response.status_code < 500 else "degraded"
         except Exception as exc:  # noqa: BLE001
             provider.health_status = "error"
-            await self.db.commit()
             return {"status": "error", "message": str(exc)}
         provider.last_health_at = datetime.now()
-        await self.db.commit()
         return {"status": provider.health_status, "provider": provider.provider_code}
 
     async def _resolve(

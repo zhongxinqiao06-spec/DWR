@@ -64,22 +64,29 @@ service.interceptors.request.use(
   (error: AxiosError) => {
     // Do something with request error
     console.log('请求报错', error) // for debug
-    Promise.reject(error)
+    return Promise.reject(error)
   }
 )
 
 // response 拦截器
 service.interceptors.response.use(
   (response: AxiosResponse<any>) => {
-    // 这个状态码是和后端约定好的
-    const code = response.data.code || unauthorized_code
-    const message = response.data.message || '后端接口无返回内容'
-    const refresh = response.headers['if-refresh']
-
     if (response.config.responseType === 'blob') {
       // 如果是文件流，直接过
       return response
-    } else if (code === result_code) {
+    }
+
+    // 这个状态码是和后端约定好的
+    const hasBusinessCode =
+      response.data && typeof response.data === 'object' && 'code' in response.data
+    const code = hasBusinessCode ? response.data.code : response.status
+    const message = response.data?.message || response.statusText || '后端接口无返回内容'
+    const refresh = response.headers['if-refresh']
+
+    if (
+      String(code) === String(result_code) ||
+      (!hasBusinessCode && response.status >= 200 && response.status < 300)
+    ) {
       if (refresh === '1') {
         // 因token快过期，刷新token
         refreshToken().then((res) => {
@@ -89,7 +96,7 @@ service.interceptors.response.use(
         })
       }
       return response.data
-    } else if (code === unauthorized_code) {
+    } else if (String(code) === String(unauthorized_code)) {
       // 因token无效，token过期导致
       refreshToken().then((res) => {
         const authStore = useAuthStoreWithOut()
@@ -97,8 +104,10 @@ service.interceptors.response.use(
         authStore.setRefreshToken(res.data.refresh_token)
         ElMessage.error('操作失败，请重试')
       })
+      return Promise.reject(response.data)
     } else {
       ElMessage.error(message)
+      return Promise.reject(response.data)
     }
   },
   (error: AxiosError) => {

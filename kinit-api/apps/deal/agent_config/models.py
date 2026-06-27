@@ -72,6 +72,7 @@ class DealVendorAdvisorAgent(DealStatusMixin, BaseModel):
     model_param_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_schema_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     runtime_profile_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    is_primary: Mapped[int] = mapped_column(Integer, default=0)
     enabled: Mapped[int] = mapped_column(Integer, default=1)
 
 
@@ -86,6 +87,7 @@ class DealBuyerOpponentAgent(DealStatusMixin, BaseModel):
     model_param_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_schema_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     runtime_profile_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    is_primary: Mapped[int] = mapped_column(Integer, default=0)
     enabled: Mapped[int] = mapped_column(Integer, default=1)
 
 

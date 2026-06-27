@@ -26,12 +26,13 @@ async def bind_agent_runtime_profile(
     auth: Auth = Depends(AllUserAuth()),
 ):
     try:
+        user_id = auth.user.id
         return SuccessResponse(
             await DealAgentConfigService(auth.db).bind_agent_runtime_profile(
                 agent_type,
                 agent_id,
                 data.get("runtime_profile_id"),
-                auth.user.id,
+                user_id,
             )
         )
     except ValueError as exc:

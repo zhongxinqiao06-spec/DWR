@@ -3,7 +3,7 @@
 
 from typing import Any
 
-from sqlalchemy import false, select
+from sqlalchemy import false, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.deal.agent_config import models as agent_models
@@ -15,6 +15,11 @@ from apps.deal.common.services import DealCrudService
 class DealAgentConfigService(DealCrudService):
     def __init__(self, db: AsyncSession):
         super().__init__(db, AGENT_CONFIG_RESOURCE_SPECS)
+
+    primary_agent_slugs = {
+        "vendor-advisor-agents": agent_models.DealVendorAdvisorAgent,
+        "buyer-opponent-agents": agent_models.DealBuyerOpponentAgent,
+    }
 
     @classmethod
     def serialize(cls, obj: Any) -> dict[str, Any]:
@@ -41,6 +46,213 @@ class DealAgentConfigService(DealCrudService):
                 payload["key_ciphertext"] = encrypt_secret(raw_key)
         return payload
 
+    async def list_records(
+        self,
+        slug: str,
+        page: int = 1,
+        limit: int = 10,
+        keyword: str | None = None,
+        filters: dict[str, Any] | None = None,
+        order_field: str | None = None,
+        order: str | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        rows, count = await super().list_records(
+            slug,
+            page=page,
+            limit=limit,
+            keyword=keyword,
+            filters=filters,
+            order_field=order_field,
+            order=order,
+        )
+        if slug == "model-deployments":
+            rows = await self._enrich_model_deployments(rows)
+        return rows, count
+
+    async def get_record(self, slug: str, data_id: int) -> dict[str, Any]:
+        row = await super().get_record(slug, data_id)
+        if slug == "model-deployments":
+            return (await self._enrich_model_deployments([row]))[0]
+        return row
+
+    async def create_record(
+        self,
+        slug: str,
+        data: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        if slug in self.primary_agent_slugs:
+            return await self._create_primary_agent(slug, data, user_id=user_id)
+        row = await super().create_record(slug, data, user_id=user_id)
+        if slug == "model-deployments":
+            return (await self._enrich_model_deployments([row]))[0]
+        return row
+
+    async def update_record(
+        self,
+        slug: str,
+        data_id: int,
+        data: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        if slug in self.primary_agent_slugs:
+            return await self._update_primary_agent(slug, data_id, data, user_id=user_id)
+        row = await super().update_record(slug, data_id, data, user_id=user_id)
+        if slug == "model-deployments":
+            return (await self._enrich_model_deployments([row]))[0]
+        return row
+
+    async def delete_records(self, slug: str, ids: list[int], user_id: int | None = None) -> dict[str, Any]:
+        if slug in self.primary_agent_slugs:
+            await self._validate_primary_agent_delete(slug, ids)
+        return await super().delete_records(slug, ids, user_id=user_id)
+
+    async def _create_primary_agent(
+        self,
+        slug: str,
+        data: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        spec = self.get_spec(slug)
+        payload = self.clean_payload(spec.model, data, user_id=user_id)
+        payload["is_primary"] = self._as_flag(payload.get("is_primary"))
+        is_active = self._payload_is_active(payload)
+        if payload["is_primary"] and not is_active:
+            raise ValueError("主 Agent 必须启用且状态正常")
+        if is_active and not await self._has_active_primary(spec.model):
+            payload["is_primary"] = 1
+
+        obj = spec.model(**payload)
+        self.db.add(obj)
+        await self.db.flush()
+        if obj.is_primary == 1:
+            await self._clear_other_primary(spec.model, obj.id)
+            await self.db.flush()
+        await self.db.refresh(obj)
+        return self.serialize(obj)
+
+    async def _update_primary_agent(
+        self,
+        slug: str,
+        data_id: int,
+        data: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        spec = self.get_spec(slug)
+        obj = await self.db.get(spec.model, data_id)
+        if obj is None or obj.is_delete:
+            raise ValueError("Agent 不存在")
+
+        payload = self.clean_payload(spec.model, data, user_id=user_id, is_update=True)
+        if "is_primary" in payload:
+            payload["is_primary"] = self._as_flag(payload.get("is_primary"))
+
+        next_active = self._next_is_active(obj, payload)
+        next_primary = self._as_flag(payload.get("is_primary", obj.is_primary))
+        if next_primary and not next_active:
+            raise ValueError("主 Agent 必须启用且状态正常")
+
+        is_primary_now = self._as_flag(obj.is_primary) == 1 and self._object_is_active(obj)
+        removes_only_primary = is_primary_now and (
+            next_primary != 1 or not next_active
+        )
+        if removes_only_primary and not await self._has_active_primary(spec.model, exclude_ids=[obj.id]):
+            raise ValueError(f"{spec.title} 至少需要一个启用的主 Agent")
+
+        if next_active and next_primary != 1 and not await self._has_active_primary(spec.model, exclude_ids=[obj.id]):
+            payload["is_primary"] = 1
+            next_primary = 1
+
+        for key, value in payload.items():
+            setattr(obj, key, value)
+        await self.db.flush()
+        if next_primary == 1:
+            await self._clear_other_primary(spec.model, obj.id)
+            await self.db.flush()
+        await self.db.refresh(obj)
+        return self.serialize(obj)
+
+    async def _validate_primary_agent_delete(self, slug: str, ids: list[int]) -> None:
+        if not ids:
+            return
+        spec = self.get_spec(slug)
+        rows = (
+            await self.db.scalars(
+                select(spec.model).where(spec.model.id.in_(ids), spec.model.is_delete == false())
+            )
+        ).all()
+        deletes_primary = any(self._as_flag(row.is_primary) == 1 and self._object_is_active(row) for row in rows)
+        if deletes_primary and not await self._has_active_primary(spec.model, exclude_ids=ids):
+            raise ValueError(f"{spec.title} 至少需要一个启用的主 Agent")
+
+    async def _has_active_primary(self, model: type[Any], exclude_ids: list[int] | None = None) -> bool:
+        sql = select(model.id).where(
+            model.is_delete == false(),
+            model.enabled == 1,
+            model.status == 1,
+            model.is_primary == 1,
+        )
+        if exclude_ids:
+            sql = sql.where(model.id.notin_(exclude_ids))
+        return (await self.db.scalar(sql.limit(1))) is not None
+
+    async def _clear_other_primary(self, model: type[Any], primary_id: int) -> None:
+        await self.db.execute(
+            update(model)
+            .where(
+                model.is_delete == false(),
+                model.id != primary_id,
+                model.is_primary == 1,
+            )
+            .values(is_primary=0)
+        )
+
+    @staticmethod
+    def _as_flag(value: Any) -> int:
+        return 1 if value in (1, True, "1", "true", "True", "yes", "on") else 0
+
+    @classmethod
+    def _payload_is_active(cls, payload: dict[str, Any]) -> bool:
+        return cls._as_flag(payload.get("enabled", 1)) == 1 and int(payload.get("status", 1) or 0) == 1
+
+    @classmethod
+    def _next_is_active(cls, obj: Any, payload: dict[str, Any]) -> bool:
+        enabled = payload.get("enabled", getattr(obj, "enabled", 1))
+        status = payload.get("status", getattr(obj, "status", 1))
+        return cls._as_flag(enabled) == 1 and int(status or 0) == 1
+
+    @classmethod
+    def _object_is_active(cls, obj: Any) -> bool:
+        return cls._as_flag(getattr(obj, "enabled", 1)) == 1 and int(getattr(obj, "status", 1) or 0) == 1
+
+    async def _enrich_model_deployments(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        provider_ids = {row.get("provider_id") for row in rows if row.get("provider_id")}
+        if not provider_ids:
+            return rows
+
+        providers = (
+            await self.db.scalars(
+                select(agent_models.DealModelProvider).where(
+                    agent_models.DealModelProvider.is_delete == false(),
+                    agent_models.DealModelProvider.id.in_(provider_ids),
+                )
+            )
+        ).all()
+        provider_map = {provider.id: self.serialize(provider) for provider in providers}
+
+        enriched_rows = []
+        for row in rows:
+            provider = provider_map.get(row.get("provider_id"))
+            enriched_rows.append(
+                {
+                    **row,
+                    "provider": provider,
+                    "provider_code": (provider or {}).get("provider_code"),
+                    "provider_name": (provider or {}).get("provider_name"),
+                }
+            )
+        return enriched_rows
+
     async def workflow_options(self) -> dict[str, Any]:
         runtime_profiles = await self._list(agent_models.DealAgentRuntimeProfile)
         providers = await self._list(agent_models.DealModelProvider)
@@ -54,13 +266,28 @@ class DealAgentConfigService(DealCrudService):
         mcp_policies = await self._list(agent_models.DealMcpPolicy)
 
         profile_map = {item["id"]: item for item in runtime_profiles}
+        provider_map = {item["id"]: item for item in providers}
+        api_key_map = {item["id"]: item for item in api_keys}
         prompt_map = {item["id"]: item for item in prompts}
         schema_map = {item["id"]: item for item in schemas}
         dag_map = {item["id"]: item for item in skill_dags}
         rag_map = {item["id"]: item for item in rag_profiles}
         policy_map = {item["id"]: item for item in mcp_policies}
         param_map = {item["id"]: item for item in model_params}
-        deployment_map = {item["id"]: item for item in deployments}
+
+        def enrich_deployment(deployment: dict[str, Any]) -> dict[str, Any]:
+            provider = provider_map.get(deployment.get("provider_id"))
+            api_key = api_key_map.get(deployment.get("api_key_id"))
+            return {
+                **deployment,
+                "provider": provider,
+                "provider_code": (provider or {}).get("provider_code"),
+                "provider_name": (provider or {}).get("provider_name"),
+                "api_key": api_key,
+            }
+
+        enriched_deployments = [enrich_deployment(item) for item in deployments]
+        deployment_map = {item["id"]: item for item in enriched_deployments}
 
         def enrich_profile(profile: dict[str, Any] | None) -> dict[str, Any] | None:
             if not profile:
@@ -106,20 +333,42 @@ class DealAgentConfigService(DealCrudService):
         buyer_agents = [enrich_agent(item, "buyer") for item in await self._list(agent_models.DealBuyerOpponentAgent)]
         review_agents = [enrich_agent(item, "review") for item in await self._list(agent_models.DealReviewAgent)]
 
+        orchestration_health = {
+            "vendor": self._primary_agent_health(vendor_agents),
+            "buyer": self._primary_agent_health(buyer_agents),
+        }
+
         return {
             "vendorAgents": vendor_agents,
             "buyerAgents": buyer_agents,
             "reviewAgents": review_agents,
+            "orchestrationHealth": orchestration_health,
             "runtimeProfiles": enriched_profiles,
             "modelProviders": providers,
             "modelApiKeys": api_keys,
             "modelParams": model_params,
-            "modelDeployments": deployments,
+            "modelDeployments": enriched_deployments,
             "prompts": prompts,
             "schemas": schemas,
             "skillDags": skill_dags,
             "ragProfiles": rag_profiles,
             "mcpPolicies": mcp_policies,
+        }
+
+    @classmethod
+    def _primary_agent_health(cls, agents: list[dict[str, Any]]) -> dict[str, Any]:
+        primary_agents = [
+            item
+            for item in agents
+            if cls._as_flag(item.get("is_primary")) == 1
+            and item.get("enabled") == 1
+            and item.get("status") == 1
+        ]
+        primary_agent = primary_agents[0] if primary_agents else None
+        return {
+            "valid": len(primary_agents) == 1,
+            "primaryAgent": primary_agent,
+            "primaryCount": len(primary_agents),
         }
 
     async def bind_agent_runtime_profile(
@@ -156,7 +405,6 @@ class DealAgentConfigService(DealCrudService):
         if hasattr(agent, "modifier_id"):
             agent.modifier_id = user_id
         await self.db.flush()
-        await self.db.commit()
         await self.db.refresh(agent)
         return self.serialize(agent)
 

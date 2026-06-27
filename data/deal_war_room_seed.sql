@@ -859,6 +859,7 @@ CREATE TABLE `deal_vendor_advisor_agent` (
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
   `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
+  `is_primary` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否主Agent',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -882,6 +883,7 @@ CREATE TABLE `deal_buyer_opponent_agent` (
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
   `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
+  `is_primary` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否主Agent',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -1406,13 +1408,13 @@ VALUES
 (17,'甲方对抗配置','验收施压策略','/deal/buyer/acceptance-pressure-strategies','deal:buyer:acceptance-pressure:view','P0','views/DealWarRoom/BuyerConfig/AcceptancePressure',17),
 (18,'甲方对抗配置','付款施压策略','/deal/buyer/payment-pressure-strategies','deal:buyer:payment-pressure:view','P0','views/DealWarRoom/BuyerConfig/PaymentPressure',18),
 (19,'甲方对抗配置','质疑话术库','/deal/buyer/challenge-scripts','deal:buyer:challenge-script:view','P0','views/DealWarRoom/BuyerConfig/ChallengeScript',19),
-(20,'Agent 角色配置','Agent 编排中心','/deal/agent-config/orchestration','deal:agent-config:orchestration:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',20),
-(21,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',21),
-(22,'Agent 角色配置','能力编排中心','/deal/agent-config/capabilities','deal:agent-config:capability:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',22),
+(20,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',20),
+(21,'Agent 角色配置','能力编排中心','/deal/agent-config/capabilities','deal:agent-config:capability:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',21),
+(22,'Agent 角色配置','Agent 编排中心','/deal/agent-config/orchestration','deal:agent-config:orchestration:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',22),
 (23,'Agent 角色配置','乙方顾问 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:vendor-advisor:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',23),
 (24,'Agent 角色配置','甲方对抗 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:buyer-opponent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',24),
 (25,'Agent 角色配置','裁判复盘 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:review-agent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',25),
-(26,'Agent 角色配置','Runtime Profile 权限','/deal/agent-config/orchestration','deal:agent-config:runtime-profile:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',26),
+(26,'Agent 角色配置','运行配置档案权限','/deal/agent-config/orchestration','deal:agent-config:runtime-profile:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',26),
 (27,'Agent 角色配置','模型参数权限','/deal/agent-config/model-providers','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
 (28,'Agent 角色配置','Prompt 权限','/deal/agent-config/capabilities','deal:agent-config:prompt:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',28),
 (29,'Agent 角色配置','输出 Schema 权限','/deal/agent-config/capabilities','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',29),
@@ -1708,19 +1710,19 @@ VALUES
 (3,'review_default_runtime','裁判复盘默认 Runtime','review',1,3,3,3,1,3,'{"stream":true,"jsonMode":true}',1,3);
 
 INSERT INTO `deal_vendor_advisor_agent`
-(`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
+(`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`sort`)
 VALUES
-(1,'技术顾问 Agent','technical',1,1,1,1,1,1,1),
-(2,'交付顾问 Agent','delivery',2,1,1,1,1,1,2),
-(3,'财务顾问 Agent','finance',3,1,1,1,1,1,3),
-(4,'法务顾问 Agent','legal',4,1,1,1,1,1,4),
-(5,'销售顾问 Agent','sales',5,1,1,1,1,1,5),
-(6,'总经理决策 Agent','executive',6,1,1,1,1,1,6);
+(1,'技术顾问 Agent','technical',1,1,1,1,1,0,1,1),
+(2,'交付顾问 Agent','delivery',2,1,1,1,1,0,1,2),
+(3,'财务顾问 Agent','finance',3,1,1,1,1,0,1,3),
+(4,'法务顾问 Agent','legal',4,1,1,1,1,0,1,4),
+(5,'销售顾问 Agent','sales',5,1,1,1,1,0,1,5),
+(6,'总经理决策 Agent','executive',6,1,1,1,1,1,1,6);
 
 INSERT INTO `deal_buyer_opponent_agent`
-(`id`,`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
+(`id`,`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`sort`)
 VALUES
-(1,'强势采购甲方对抗 Agent',1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,2,1,1);
+(1,'强势采购甲方对抗 Agent',1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,2,1,1,1);
 
 INSERT INTO `deal_review_agent`
 (`id`,`agent_name`,`review_dimensions_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)

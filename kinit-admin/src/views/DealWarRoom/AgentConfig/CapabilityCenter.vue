@@ -66,6 +66,18 @@ const riskOptions = [
   { label: 'Critical', value: 'critical' }
 ]
 
+const campVisuals: Record<
+  string,
+  { label: string; category: string; color: string; borderColor: string }
+> = {
+  vendor: { label: '乙方', category: '乙方运行配置', color: '#2563eb', borderColor: '#93c5fd' },
+  buyer: { label: '甲方', category: '甲方运行配置', color: '#dc2626', borderColor: '#fca5a5' },
+  review: { label: '裁判', category: '裁判运行配置', color: '#7c3aed', borderColor: '#c4b5fd' },
+  shared: { label: '通用', category: '通用运行配置', color: '#475569', borderColor: '#cbd5e1' }
+}
+
+const getCampVisual = (camp?: string) => campVisuals[camp || 'shared'] || campVisuals.shared
+
 const resourceMetas: ResourceMeta[] = [
   {
     resource: 'prompt-templates',
@@ -223,13 +235,13 @@ const resourceMetas: ResourceMeta[] = [
   },
   {
     resource: 'runtime-profiles',
-    title: 'Runtime Profile',
-    category: 'Runtime',
+    title: '运行配置档案',
+    category: '运行配置',
     nameField: 'profile_name',
     codeField: 'profile_code',
     fields: [
-      { field: 'profile_code', label: 'Profile 编码' },
-      { field: 'profile_name', label: 'Profile 名称' },
+      { field: 'profile_code', label: '运行档案编码' },
+      { field: 'profile_name', label: '运行档案名称' },
       { field: 'agent_camp', label: '适用阵营', type: 'select', options: campOptions },
       { field: 'model_param_id', label: '模型参数', type: 'select', optionSource: 'model-params' },
       {
@@ -245,8 +257,8 @@ const resourceMetas: ResourceMeta[] = [
         optionSource: 'output-schemas'
       },
       { field: 'skill_dag_id', label: 'Skill DAG', type: 'select', optionSource: 'skill-dags' },
-      { field: 'rag_profile_id', label: 'RAG', type: 'select', optionSource: 'rag-profiles' },
-      { field: 'mcp_policy_id', label: 'MCP Policy', type: 'select', optionSource: 'mcp-policies' },
+      { field: 'rag_profile_id', label: 'RAG 调度', type: 'select', optionSource: 'rag-profiles' },
+      { field: 'mcp_policy_id', label: 'MCP 策略', type: 'select', optionSource: 'mcp-policies' },
       { field: 'runtime_config_json', label: '运行配置 JSON', type: 'json' },
       ...commonStatusFields
     ]
@@ -287,6 +299,7 @@ let graphChart: echarts.ECharts | undefined
 const activeMeta = computed(() => resourceMetaMap[activeResource.value])
 const activeRows = computed(() => resourceRows[activeResource.value] || [])
 const runtimeProfiles = computed(() => resourceRows['runtime-profiles'] || [])
+const ragRows = computed(() => resourceRows['rag-profiles'] || [])
 const promptMap = computed(() => buildMap(resourceRows['prompt-templates']))
 const schemaMap = computed(() => buildMap(resourceRows['output-schemas']))
 const dagMap = computed(() => buildMap(resourceRows['skill-dags']))
@@ -330,11 +343,12 @@ const graphData = computed(() => {
     category: string,
     resource?: string,
     rowId?: number,
-    value = 24
+    value = 24,
+    extra: Record<string, any> = {}
   ) => {
     if (seen.has(id)) return
     seen.add(id)
-    nodes.push({ id, name, category, resource, rowId, value, symbolSize: value })
+    nodes.push({ id, name, category, resource, rowId, value, symbolSize: value, ...extra })
   }
   const addLink = (source: string, target: string, label: string) => {
     if (!source || !target || source === target) return
@@ -343,7 +357,24 @@ const graphData = computed(() => {
 
   runtimeProfiles.value.forEach((profile) => {
     const profileId = `runtime:${profile.id}`
-    addNode(profileId, profile.profile_name, 'Runtime', 'runtime-profiles', profile.id, 48)
+    const campVisual = getCampVisual(profile.agent_camp)
+    addNode(
+      profileId,
+      `${campVisual.label}｜${profile.profile_name}`,
+      campVisual.category,
+      'runtime-profiles',
+      profile.id,
+      48,
+      {
+        camp: profile.agent_camp || 'shared',
+        itemStyle: {
+          color: campVisual.color,
+          borderColor: campVisual.borderColor,
+          borderWidth: 4
+        },
+        label: { fontWeight: 700 }
+      }
+    )
 
     const prompt = promptMap.value[profile.prompt_template_id]
     if (prompt) {
@@ -491,74 +522,102 @@ const renderGraph = () => {
       }
     })
   }
-  graphChart.setOption({
-    color: ['#2563eb', '#059669', '#7c3aed', '#dc2626', '#ea580c', '#0891b2', '#4b5563'],
-    tooltip: {
-      formatter: (params: any) => params.data?.name || params.name
-    },
-    legend: {
-      top: 0,
-      left: 0,
-      itemWidth: 10,
-      itemHeight: 10
-    },
-    series: [
-      {
-        type: 'graph',
-        layout: 'force',
-        roam: true,
-        draggable: true,
-        top: 38,
-        bottom: 12,
-        categories: [
-          { name: 'Runtime' },
-          { name: 'Prompt' },
-          { name: 'Schema' },
-          { name: 'SkillDAG' },
-          { name: 'DAG 节点' },
-          { name: 'Skill' },
-          { name: 'MCP' },
-          { name: 'Permission' },
-          { name: 'RAG' }
-        ],
-        data: graphData.value.nodes,
-        links: graphData.value.links,
-        label: {
-          show: true,
-          position: 'right',
-          formatter: '{b}',
-          overflow: 'truncate',
-          width: 150
-        },
-        edgeLabel: {
-          color: '#64748b',
-          fontSize: 10
-        },
-        lineStyle: {
-          color: 'source',
-          curveness: 0.18,
-          opacity: 0.55
-        },
-        force: {
-          repulsion: 220,
-          edgeLength: [70, 150],
-          gravity: 0.08
-        },
-        emphasis: {
-          focus: 'adjacency',
+  graphChart.setOption(
+    {
+      color: [
+        '#2563eb',
+        '#dc2626',
+        '#7c3aed',
+        '#475569',
+        '#059669',
+        '#8b5cf6',
+        '#ea580c',
+        '#0891b2',
+        '#4b5563',
+        '#6366f1'
+      ],
+      tooltip: {
+        formatter: (params: any) => params.data?.name || params.name
+      },
+      legend: {
+        top: 0,
+        left: 0,
+        itemWidth: 10,
+        itemHeight: 10
+      },
+      series: [
+        {
+          type: 'graph',
+          layout: 'force',
+          roam: true,
+          draggable: true,
+          top: 38,
+          bottom: 4,
+          categories: [
+            { name: '乙方运行配置' },
+            { name: '甲方运行配置' },
+            { name: '裁判运行配置' },
+            { name: '通用运行配置' },
+            { name: 'Prompt' },
+            { name: 'Schema' },
+            { name: 'SkillDAG' },
+            { name: 'DAG 节点' },
+            { name: 'Skill' },
+            { name: 'MCP' },
+            { name: 'Permission' },
+            { name: 'RAG' }
+          ],
+          data: graphData.value.nodes,
+          links: graphData.value.links,
+          label: {
+            show: true,
+            position: 'right',
+            formatter: '{b}',
+            overflow: 'truncate',
+            width: 150
+          },
+          edgeLabel: {
+            color: '#64748b',
+            fontSize: 10
+          },
           lineStyle: {
-            width: 3
+            color: 'source',
+            curveness: 0.18,
+            opacity: 0.55
+          },
+          force: {
+            repulsion: 220,
+            edgeLength: [70, 150],
+            gravity: 0.08
+          },
+          emphasis: {
+            focus: 'adjacency',
+            lineStyle: {
+              width: 3
+            }
           }
         }
-      }
-    ]
-  })
+      ]
+    },
+    true
+  )
 }
 
 const resizeGraph = () => graphChart?.resize()
 
 const selectResource = (resource: string) => {
   activeResource.value = resource
+}
+
+const selectRagProfile = (rag: any) => {
+  activeResource.value = 'rag-profiles'
+  selectedNode.value = {
+    id: `rag:${rag.id}`,
+    name: rag.profile_name,
+    category: 'RAG',
+    resource: 'rag-profiles',
+    rowId: rag.id
+  }
 }
 
 const dynamicOptions = (field: FieldConfig) => {
@@ -663,105 +722,142 @@ onBeforeUnmount(() => {
 <template>
   <ContentWrap>
     <div class="capability-page" v-loading="loading">
-      <div class="capability-header">
-        <div>
-          <div class="deal-page-kicker">Agent 角色配置</div>
-          <h2>能力编排中心</h2>
-          <p>把 Prompt、Schema、SkillDAG、MCP、RAG 和 Runtime Profile 放在一张关系图里维护。</p>
-        </div>
-        <div class="header-actions">
-          <BaseButton @click="openEditor(activeResource)">新增当前资源</BaseButton>
-          <BaseButton type="primary" :loading="loading" @click="loadData">刷新</BaseButton>
-        </div>
-      </div>
-
-      <div class="stats-strip">
-        <button
-          v-for="stat in categoryStats"
-          :key="stat.resource"
-          class="stat-chip"
-          :class="{ active: activeResource === stat.resource }"
-          @click="selectResource(stat.resource)"
-        >
-          <span>{{ stat.title }}</span>
-          <strong>{{ stat.enabled }}/{{ stat.count }}</strong>
-        </button>
-      </div>
-
-      <div class="graph-workspace">
-        <section class="graph-panel">
-          <div class="panel-title">
+      <div class="capability-layout">
+        <main class="capability-main">
+          <div class="capability-header">
             <div>
-              <strong>能力关系图</strong>
-              <p>拖动节点可调整视图，点击节点可定位到右侧资源并进入编辑。</p>
+              <div class="deal-page-kicker">Agent 角色配置</div>
+              <h2>能力编排中心</h2>
+              <p>把 Prompt、Schema、SkillDAG、MCP、RAG 和运行配置档案放在一张关系图里维护。</p>
             </div>
           </div>
-          <div ref="graphRef" class="graph-canvas"></div>
-        </section>
+
+          <div class="stats-strip">
+            <button
+              v-for="stat in categoryStats"
+              :key="stat.resource"
+              class="stat-chip"
+              :class="{ active: activeResource === stat.resource }"
+              @click="selectResource(stat.resource)"
+            >
+              <span>{{ stat.title }}</span>
+              <strong>{{ stat.enabled }}/{{ stat.count }}</strong>
+            </button>
+          </div>
+
+          <section class="graph-panel">
+            <div class="panel-title">
+              <div>
+                <strong>能力关系图</strong>
+                <p>拖动节点可调整视图，点击节点可定位到右侧资源并进入编辑。</p>
+              </div>
+            </div>
+            <div ref="graphRef" class="graph-canvas"></div>
+          </section>
+        </main>
 
         <aside class="node-inspector">
-          <div class="panel-title compact">
-            <div>
-              <strong>节点详情</strong>
-              <p>{{ selectedNode?.name || '点击图谱节点查看详情' }}</p>
-            </div>
-            <ElTag v-if="selectedNode?.category">{{ selectedNode.category }}</ElTag>
+          <div class="inspector-toolbar">
+            <BaseButton @click="openEditor(activeResource)">新增当前资源</BaseButton>
+            <BaseButton type="primary" :loading="loading" @click="loadData">刷新</BaseButton>
           </div>
-          <template v-if="selectedNode">
-            <div class="node-meta">
-              <span>资源</span>
-              <strong>{{
-                resourceMetaMap[selectedNode.resource]?.title || selectedNode.category
-              }}</strong>
-              <span>ID</span>
-              <strong>{{ selectedNode.rowId || '-' }}</strong>
-              <span>名称</span>
-              <strong>{{ selectedNode.name }}</strong>
+          <div class="inspector-detail">
+            <div class="panel-title compact">
+              <div>
+                <strong>节点详情</strong>
+                <p>{{ selectedNode?.name || '点击图谱节点查看详情' }}</p>
+              </div>
+              <ElTag v-if="selectedNode?.category">{{ selectedNode.category }}</ElTag>
             </div>
-            <pre v-if="nodeRow" class="node-json">{{ normalizeJson(nodeRow) }}</pre>
-            <BaseButton
-              v-if="selectedNode.resource && nodeRow"
-              type="primary"
-              class="inspector-action"
-              @click="editSelectedNode"
-            >
-              编辑节点配置
-            </BaseButton>
-          </template>
-          <ElEmpty v-else description="暂无选中节点" />
+            <template v-if="selectedNode">
+              <div class="node-meta">
+                <span>资源</span>
+                <strong>{{
+                  resourceMetaMap[selectedNode.resource]?.title || selectedNode.category
+                }}</strong>
+                <span>ID</span>
+                <strong>{{ selectedNode.rowId || '-' }}</strong>
+                <span>名称</span>
+                <strong>{{ selectedNode.name }}</strong>
+              </div>
+              <pre v-if="nodeRow" class="node-json">{{ normalizeJson(nodeRow) }}</pre>
+              <BaseButton
+                v-if="selectedNode.resource && nodeRow"
+                type="primary"
+                class="inspector-action"
+                @click="editSelectedNode"
+              >
+                编辑节点配置
+              </BaseButton>
+            </template>
+            <ElEmpty v-else description="暂无选中节点" />
+          </div>
+
+          <div class="rag-sidebar-panel">
+            <div class="side-section-title">
+              <div>
+                <strong>RAG 调度</strong>
+                <p>点击 RAG 可查看节点详情，或直接编辑调度配置。</p>
+              </div>
+              <BaseButton link type="primary" @click="openEditor('rag-profiles')">新增</BaseButton>
+            </div>
+            <div v-if="ragRows.length" class="rag-compact-list">
+              <article
+                v-for="rag in ragRows"
+                :key="rag.id"
+                class="rag-compact-card"
+                :class="{
+                  active: selectedNode?.resource === 'rag-profiles' && selectedNode.rowId === rag.id
+                }"
+                @click="selectRagProfile(rag)"
+              >
+                <div>
+                  <h3>{{ rowLabel(resourceMetaMap['rag-profiles'], rag) }}</h3>
+                  <p>ID {{ rag.id }} / Top K {{ rag.top_k ?? '-' }}</p>
+                </div>
+                <ElTag
+                  size="small"
+                  :type="rag.enabled === 1 && rag.status === 1 ? 'success' : 'info'"
+                >
+                  {{ rag.enabled === 1 && rag.status === 1 ? '启用' : '停用' }}
+                </ElTag>
+              </article>
+            </div>
+            <ElEmpty v-else description="暂无 RAG 调度" />
+          </div>
+
+          <section class="resource-board">
+            <div class="panel-title compact">
+              <div>
+                <strong>{{ activeMeta.title }}</strong>
+                <p>{{ activeMeta.category }} 配置资源，保存后图谱自动刷新。</p>
+              </div>
+              <BaseButton type="primary" @click="openEditor(activeResource)">新增</BaseButton>
+            </div>
+
+            <div v-if="activeRows.length" class="resource-card-grid">
+              <article v-for="row in activeRows" :key="row.id" class="resource-card">
+                <div class="resource-card-top">
+                  <div>
+                    <h3>{{ rowLabel(activeMeta, row) }}</h3>
+                    <p>ID {{ row.id }} / sort {{ row.sort ?? '-' }}</p>
+                  </div>
+                  <ElTag :type="row.enabled === 1 && row.status === 1 ? 'success' : 'info'">
+                    {{ row.enabled === 1 && row.status === 1 ? '启用' : '停用' }}
+                  </ElTag>
+                </div>
+                <pre class="resource-preview">{{ normalizeJson(row).slice(0, 260) }}</pre>
+                <div class="resource-actions">
+                  <BaseButton link type="primary" @click="openEditor(activeResource, row)"
+                    >编辑</BaseButton
+                  >
+                </div>
+              </article>
+            </div>
+            <ElEmpty v-else description="暂无资源配置" />
+          </section>
         </aside>
       </div>
-
-      <section class="resource-board">
-        <div class="panel-title">
-          <div>
-            <strong>{{ activeMeta.title }}</strong>
-            <p>{{ activeMeta.category }} 配置资源，可直接新增和编辑，保存后图谱自动刷新。</p>
-          </div>
-          <BaseButton type="primary" @click="openEditor(activeResource)">新增</BaseButton>
-        </div>
-
-        <div v-if="activeRows.length" class="resource-card-grid">
-          <article v-for="row in activeRows" :key="row.id" class="resource-card">
-            <div class="resource-card-top">
-              <div>
-                <h3>{{ rowLabel(activeMeta, row) }}</h3>
-                <p>ID {{ row.id }} / sort {{ row.sort ?? '-' }}</p>
-              </div>
-              <ElTag :type="row.enabled === 1 && row.status === 1 ? 'success' : 'info'">
-                {{ row.enabled === 1 && row.status === 1 ? '启用' : '停用' }}
-              </ElTag>
-            </div>
-            <pre class="resource-preview">{{ normalizeJson(row).slice(0, 420) }}</pre>
-            <div class="resource-actions">
-              <BaseButton link type="primary" @click="openEditor(activeResource, row)"
-                >编辑</BaseButton
-              >
-            </div>
-          </article>
-        </div>
-        <ElEmpty v-else description="暂无资源配置" />
-      </section>
     </div>
   </ContentWrap>
 
@@ -821,8 +917,25 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  height: calc(100vh - 128px);
-  min-height: 640px;
+  height: calc(100vh - 118px);
+  min-height: 580px;
+  overflow: hidden;
+}
+
+.capability-layout {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.capability-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
   overflow: hidden;
 }
 
@@ -837,11 +950,11 @@ onBeforeUnmount(() => {
 
 .capability-header {
   flex: 0 0 auto;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 
   h2 {
-    margin: 2px 0 6px;
-    font-size: 22px;
+    margin: 1px 0 4px;
+    font-size: 20px;
     font-weight: 700;
   }
 
@@ -849,7 +962,7 @@ onBeforeUnmount(() => {
     max-width: 760px;
     margin: 0;
     color: var(--el-text-color-secondary);
-    line-height: 1.5;
+    line-height: 1.35;
   }
 }
 
@@ -870,13 +983,13 @@ onBeforeUnmount(() => {
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 6px;
+  margin-bottom: 10px;
 }
 
 .stat-chip {
-  min-height: 58px;
-  padding: 10px 12px;
+  min-height: 48px;
+  padding: 8px 12px;
   border: 1px solid var(--el-border-color);
   border-radius: 8px;
   background: var(--el-bg-color);
@@ -890,9 +1003,9 @@ onBeforeUnmount(() => {
   }
 
   strong {
-    margin-top: 5px;
+    margin-top: 3px;
     color: var(--el-color-primary);
-    font-size: 18px;
+    font-size: 17px;
   }
 
   &.active {
@@ -901,21 +1014,12 @@ onBeforeUnmount(() => {
   }
 }
 
-.graph-workspace {
-  display: grid;
-  flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 14px;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .graph-panel,
 .node-inspector,
 .resource-board {
   min-width: 0;
   min-height: 0;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--el-border-color);
   border-radius: 8px;
   background: var(--el-bg-color);
@@ -929,9 +1033,19 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+.graph-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.node-inspector {
+  align-self: stretch;
+  gap: 12px;
+}
+
 .panel-title {
   flex: 0 0 auto;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 
   &.compact {
     align-items: center;
@@ -944,18 +1058,63 @@ onBeforeUnmount(() => {
   p {
     margin: 4px 0 0;
     color: var(--el-text-color-secondary);
-    line-height: 1.45;
+    line-height: 1.35;
   }
 }
 
 .graph-canvas {
   flex: 1 1 auto;
   width: 100%;
-  min-height: 360px;
+  min-height: 420px;
   border-radius: 8px;
   background: linear-gradient(90deg, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
     linear-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+.inspector-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.inspector-detail,
+.rag-sidebar-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.inspector-detail {
+  flex: 0 0 auto;
+}
+
+.rag-sidebar-panel {
+  flex: 0 0 auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.side-section-title {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+
+  strong {
+    font-size: 15px;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    line-height: 1.35;
+  }
 }
 
 .node-meta {
@@ -991,9 +1150,9 @@ onBeforeUnmount(() => {
 }
 
 .node-json {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-height: 0;
-  max-height: none;
+  max-height: 180px;
 }
 
 .inspector-action {
@@ -1002,14 +1161,67 @@ onBeforeUnmount(() => {
 }
 
 .resource-board {
-  flex: 0 0 250px;
-  margin-top: 14px;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  margin-top: 0;
+  min-height: 0;
+  background: transparent;
+}
+
+.rag-compact-list {
+  display: grid;
+  gap: 8px;
+  flex: 0 0 auto;
+  max-height: 136px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.rag-compact-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-fill-color-blank);
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  p {
+    margin-top: 4px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+
+  &.active {
+    border-color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+  }
 }
 
 .resource-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: 1fr;
+  gap: 8px;
   min-height: 0;
   overflow: auto;
   padding-right: 4px;
@@ -1017,7 +1229,7 @@ onBeforeUnmount(() => {
 
 .resource-card {
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
   background: var(--el-fill-color-blank);
@@ -1043,7 +1255,7 @@ onBeforeUnmount(() => {
 }
 
 .resource-preview {
-  height: 120px;
+  height: 78px;
   font-size: 12px;
 }
 
@@ -1072,16 +1284,23 @@ onBeforeUnmount(() => {
     overflow: visible;
   }
 
+  .capability-layout {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+
+  .capability-main {
+    overflow: visible;
+  }
+
   .stats-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .graph-workspace,
   .resource-card-grid {
     grid-template-columns: 1fr;
   }
 
-  .graph-workspace,
   .resource-card-grid,
   .graph-panel,
   .node-inspector,

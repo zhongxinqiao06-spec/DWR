@@ -515,9 +515,10 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
     columns: [
       p('agent_name', 'Agent 名称', 'text', 220),
       p('advisor_type', '顾问类型', 'text', 140),
+      n('is_primary', '主Agent'),
       n('prompt_template_id', 'Prompt'),
       n('model_param_id', '模型'),
-      n('runtime_profile_id', 'Runtime'),
+      n('runtime_profile_id', '运行配置档案'),
       enabledField,
       ...baseColumns
     ],
@@ -528,7 +529,8 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       n('prompt_template_id', 'Prompt 模板ID'),
       n('model_param_id', '模型参数ID'),
       n('output_schema_id', '输出 Schema ID'),
-      n('runtime_profile_id', 'Runtime Profile ID'),
+      n('runtime_profile_id', '运行配置档案ID'),
+      p('is_primary', '主Agent', 'switch'),
       { ...enabledField, type: 'switch' }
     ]
   },
@@ -541,8 +543,9 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
     columns: [
       p('agent_name', 'Agent 名称', 'text', 220),
       n('buyer_profile_template_id', '甲方画像'),
+      n('is_primary', '主Agent'),
       n('prompt_template_id', 'Prompt'),
-      n('runtime_profile_id', 'Runtime'),
+      n('runtime_profile_id', '运行配置档案'),
       enabledField,
       ...baseColumns
     ],
@@ -553,7 +556,8 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       n('prompt_template_id', 'Prompt 模板ID'),
       n('model_param_id', '模型参数ID'),
       n('output_schema_id', '输出 Schema ID'),
-      n('runtime_profile_id', 'Runtime Profile ID'),
+      n('runtime_profile_id', '运行配置档案ID'),
+      p('is_primary', '主Agent', 'switch'),
       { ...enabledField, type: 'switch' }
     ]
   },
@@ -567,7 +571,7 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       p('agent_name', 'Agent 名称', 'text', 220),
       n('prompt_template_id', 'Prompt'),
       n('model_param_id', '模型'),
-      n('runtime_profile_id', 'Runtime'),
+      n('runtime_profile_id', '运行配置档案'),
       enabledField,
       ...baseColumns
     ],
@@ -577,7 +581,7 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       n('prompt_template_id', 'Prompt 模板ID'),
       n('model_param_id', '模型参数ID'),
       n('output_schema_id', '输出 Schema ID'),
-      n('runtime_profile_id', 'Runtime Profile ID'),
+      n('runtime_profile_id', '运行配置档案ID'),
       { ...enabledField, type: 'switch' }
     ]
   },
@@ -652,7 +656,7 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
   'model-providers': {
     resource: 'model-providers',
     apiModule: 'agentConfig',
-    title: '模型供应商配置',
+    title: '模型与密钥',
     module: agentModule,
     description: '配置 DeepSeek、GLM、通义兼容模式、本地 vLLM/Ollama 和 mock provider。',
     columns: [
@@ -729,11 +733,11 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
   'runtime-profiles': {
     resource: 'runtime-profiles',
     apiModule: 'agentConfig',
-    title: 'Runtime Profile',
+    title: '运行配置档案',
     module: agentModule,
     description: '统一绑定模型参数、Prompt、输出 Schema、SkillDAG、RAG 和 MCP 策略。',
     columns: [
-      p('profile_code', 'Profile编码', 'text', 180),
+      p('profile_code', '运行档案编码', 'text', 180),
       p('profile_name', '名称', 'text', 180),
       p('agent_camp', '阵营', 'text', 100),
       n('model_param_id', '模型参数'),
@@ -742,15 +746,15 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       ...baseColumns
     ],
     formFields: [
-      p('profile_code', 'Profile编码'),
+      p('profile_code', '运行档案编码'),
       p('profile_name', '名称'),
       p('agent_camp', '适用阵营'),
       n('model_param_id', '模型参数ID'),
       n('prompt_template_id', 'Prompt 模板ID'),
       n('output_schema_id', '输出 Schema ID'),
       n('skill_dag_id', 'Skill DAG ID'),
-      n('rag_profile_id', 'RAG Profile ID'),
-      n('mcp_policy_id', 'MCP Policy ID'),
+      n('rag_profile_id', 'RAG 调度ID'),
+      n('mcp_policy_id', 'MCP 策略ID'),
       j('runtime_config_json', '运行配置 JSON'),
       { ...enabledField, type: 'switch' }
     ]
