@@ -5,7 +5,7 @@
 DealWarRoom 业务层建立在 kinit 基础能力之上：
 
 - `vadmin`：保留为后台基础能力，包括用户、角色、菜单、日志、系统配置、文件等。
-- `deal`：新增业务域，承载合同作战室、条款、角色、谈判、审计、报告。
+- `deal`：新增业务域，承载乙方项目接单、甲方对抗推演、Agent 配置、用户介入、回合记录和决策报告。
 - `core`：保留通用框架能力，除非确有跨业务需要，不在这里放业务规则。
 - `utils`：只放无业务状态的工具函数；Agent 编排不放在 `utils`。
 
@@ -13,49 +13,53 @@ DealWarRoom 业务层建立在 kinit 基础能力之上：
 
 ```text
 kinit-api/apps/deal/
-├─ contract/       # 合同导入、文本抽取、样本管理
-├─ clause/         # 条款识别、冲突等级、条款类型
-├─ roles/          # 红蓝角色画像、KPI、红线、权重
-├─ meeting/        # 阵营内部会议
-├─ negotiation/    # 红蓝主 Agent 回合、让步轨迹
-├─ judge/          # 裁判审计、风险评分、成交概率
-├─ report/         # 决策报告、条款草案、纪要
-├─ agent/          # Agent Runtime、工具调用、Trace
-└─ views.py        # 路由聚合或分路由导出
+├─ data/             # 项目材料、历史项目、爬虫数据、向量库、清洗规则
+├─ vendor_config/    # 乙方角色、技术能力、交付能力、成本报价、法务红线、销售让步、总经理偏好
+├─ buyer_config/     # 甲方画像、压价、压周期、扩范围、验收施压、付款施压、质疑话术
+├─ agent_config/     # 乙方顾问 Agent、甲方对抗 Agent、裁判复盘 Agent、Prompt、工具、模型、Schema
+├─ workbench/        # 项目导入、乙方初评、甲方压力测试、用户介入、回合、底线、话术、报告
+├─ agent/            # Agent Runtime、工具调用、Trace
+└─ views.py          # 路由聚合或分路由导出
 ```
 
 ## 前端推荐页面
 
 ```text
 kinit-admin/src/views/DealWarRoom/
-├─ Dashboard.vue
-├─ ContractImport.vue
-├─ ClauseMap.vue
-├─ RoleProfile.vue
-├─ InternalMeeting.vue
-├─ NegotiationBattle.vue
-├─ JudgeAudit.vue
-└─ DecisionReport.vue
+├─ Data/
+├─ VendorConfig/
+├─ BuyerConfig/
+├─ AgentConfig/
+└─ Workbench/
+   ├─ ProjectImport.vue
+   ├─ VendorAssessment.vue
+   ├─ PressureTest.vue
+   ├─ InterventionPanel.vue
+   ├─ RoundRecord.vue
+   ├─ SolutionBaseline.vue
+   ├─ FinalScript.vue
+   └─ DecisionReport.vue
 ```
 
 ## 状态机
 
-每个案例至少包含以下状态：
+每个项目至少包含以下状态：
 
-1. `imported`：合同已导入，原文或样本可读取。
-2. `clauses_identified`：争议条款已识别。
-3. `roles_loaded`：红蓝角色画像已加载。
-4. `internal_meeting_done`：双方内部意见已生成。
-5. `negotiating`：主 Agent 正在多轮攻防。
-6. `judged`：裁判审计完成。
-7. `reported`：最终报告生成。
+1. `draft`：项目已创建，材料可继续补充。
+2. `assessing`：乙方初评中或已有占位结果。
+3. `pressure_testing`：甲方压力测试中或已有压力项。
+4. `intervening`：用户正在修改底线、补充反馈或编辑回复。
+5. `negotiating`：对抗回合进行中。
+6. `script_ready`：最终沟通话术已生成或已编辑。
+7. `reported`：接单决策报告已生成。
+8. `archived`：项目归档。
 
 状态迁移必须写入 Trace，失败时可回放和重试。
 
 ## Agent 编排规则
 
-- 角色 Agent 只在阵营内部发言，不直接对外谈判。
-- 红方主 Agent 汇总甲方采购、法务、技术、总经理意见后对外谈判。
-- 蓝方主 Agent 汇总乙方销售、法务、开发/交付、总经理意见后对外谈判。
-- 裁判 Agent 不站队，只做红线校验、条款清晰度、风险评分、成交概率和下一轮策略。
+- 乙方顾问 Agent 只提供建议，不直接对甲方作出承诺。
+- 甲方对抗 Agent 只模拟压力和质疑，不代表真实甲方意见。
+- 用户介入必须独立保存，不能覆盖 Agent 原始输出。
+- 裁判复盘 Agent 不站队，只评估利润、交付风险、法务风险、成交概率、红线突破和沟通质量。
 - 报告 Agent 只整理过程和结论，不新增未经 Trace 支撑的承诺。
