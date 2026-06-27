@@ -50,23 +50,11 @@ DATA_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
 )
 
 VENDOR_CONFIG_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
-    DealResourceSpec("vendor-role-profiles", "乙方角色画像", "vendor_config", vendor_models.DealVendorRoleProfile, ("role_name", "role_type", "responsibility")),
-    DealResourceSpec("technical-capabilities", "技术能力配置", "vendor_config", vendor_models.DealTechnicalCapability, ("capability_name", "level", "risk_notes")),
-    DealResourceSpec("delivery-capabilities", "交付能力配置", "vendor_config", vendor_models.DealDeliveryCapability, ("team_type", "capacity_status")),
-    DealResourceSpec("cost-pricing-models", "成本报价模型", "vendor_config", vendor_models.DealCostPricingModel, ("model_name",)),
-    DealResourceSpec("legal-redlines", "法务红线配置", "vendor_config", vendor_models.DealLegalRedline, ("redline_name", "redline_type", "severity")),
-    DealResourceSpec("sales-concessions", "销售让步策略", "vendor_config", vendor_models.DealSalesConcessionStrategy, ("strategy_name", "scenario", "concession_type")),
-    DealResourceSpec("executive-preferences", "总经理决策偏好", "vendor_config", vendor_models.DealExecutiveDecisionPreference, ("preference_name",)),
+    DealResourceSpec("profiles", "乙方画像配置", "vendor_config", agent_models.DealCampProfile, ("profile_code", "profile_name", "profile_text")),
 )
 
 BUYER_CONFIG_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
-    DealResourceSpec("buyer-profile-templates", "甲方画像模板", "buyer_config", buyer_models.DealBuyerProfileTemplate, ("template_name", "customer_type", "procurement_style")),
-    DealResourceSpec("price-pressure-strategies", "压价策略配置", "buyer_config", buyer_models.DealPricePressureStrategy, ("strategy_name", "pressure_script", "vendor_counter_hint")),
-    DealResourceSpec("schedule-pressure-strategies", "压周期策略配置", "buyer_config", buyer_models.DealSchedulePressureStrategy, ("strategy_name", "risk_hint")),
-    DealResourceSpec("scope-expansion-strategies", "扩范围策略配置", "buyer_config", buyer_models.DealScopeExpansionStrategy, ("strategy_name", "hidden_requirement_pattern", "boundary_conflict_hint")),
-    DealResourceSpec("acceptance-pressure-strategies", "验收施压策略", "buyer_config", buyer_models.DealAcceptancePressureStrategy, ("strategy_name", "acceptance_risk_type", "pressure_script")),
-    DealResourceSpec("payment-pressure-strategies", "付款施压策略", "buyer_config", buyer_models.DealPaymentPressureStrategy, ("strategy_name", "payment_term_type", "cashflow_risk_hint")),
-    DealResourceSpec("challenge-scripts", "质疑话术库", "buyer_config", buyer_models.DealChallengeScript, ("challenge_type", "question_text", "vendor_reply_hint")),
+    DealResourceSpec("profiles", "甲方画像配置", "buyer_config", agent_models.DealCampProfile, ("profile_code", "profile_name", "profile_text")),
 )
 
 AGENT_CONFIG_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
@@ -81,6 +69,7 @@ AGENT_CONFIG_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
     DealResourceSpec("model-api-keys", "模型 API Key", "agent_config", agent_models.DealModelApiKey, ("key_name", "key_prefix", "env_var_name")),
     DealResourceSpec("model-deployments", "模型部署配置", "agent_config", agent_models.DealModelDeployment, ("model_code", "model_name", "model_type")),
     DealResourceSpec("runtime-profiles", "运行配置档案", "agent_config", agent_models.DealAgentRuntimeProfile, ("profile_code", "profile_name", "agent_camp")),
+    DealResourceSpec("orchestration-bindings", "阵营画像绑定", "agent_config", agent_models.DealAgentOrchestrationBinding, ("camp",)),
     DealResourceSpec("skills", "Skill 定义", "agent_config", agent_models.DealSkillDefinition, ("skill_code", "skill_name", "skill_type")),
     DealResourceSpec("skill-dags", "Skill DAG 编排", "agent_config", agent_models.DealSkillDag, ("dag_code", "dag_name", "agent_camp", "scenario")),
     DealResourceSpec("mcp-servers", "MCP Server", "agent_config", agent_models.DealMcpServer, ("server_code", "server_name", "transport", "endpoint")),

@@ -508,7 +508,26 @@ class DealAgentRuntime:
         skill_results: dict[str, Any] = {}
         schema_validation: dict[str, Any] | None = None
         output_schema = await self._get_output_schema(runtime_profile)
-        config_context = await DealRuntimeConfigContextService(self.db).build_for_scenario(scenario)
+        config_context = await DealRuntimeConfigContextService(self.db).build_for_scenario(
+            scenario,
+            None,
+            project.id,
+            agent,
+        )
+        yield await emit(
+            "config_context",
+            payload_json={
+                "camp_profile": config_context.get("camp_profile"),
+                "camp_profile_id": config_context.get("camp_profile_id"),
+                "role_profile": config_context.get("role_profile"),
+                "role_profile_id": config_context.get("role_profile_id"),
+                "data_scope": config_context.get("data_scope") or [],
+                "vector_collection_ids": config_context.get("vector_collection_ids") or [],
+                "applied_config_refs": config_context.get("applied_config_refs") or [],
+                "context_mode": config_context.get("mode"),
+            },
+            agent=agent,
+        )
 
         for node in ordered_nodes:
             node_id = node["id"]
@@ -526,6 +545,7 @@ class DealAgentRuntime:
                 rag_result = await RagService(self.db, self.redis).search(
                     query=query,
                     profile_id=getattr(runtime_profile, "rag_profile_id", None),
+                    collection_ids=config_context.get("vector_collection_ids") or None,
                     project_id=project.id,
                     run_id=task.id,
                     run_code=run_code,
@@ -550,6 +570,10 @@ class DealAgentRuntime:
                             "run_id": task.id,
                             "run_code": run_code,
                             "rag_profile_id": getattr(runtime_profile, "rag_profile_id", None),
+                            "collection_ids": config_context.get("vector_collection_ids") or [],
+                            "camp_profile_id": config_context.get("camp_profile_id"),
+                            "role_profile_id": config_context.get("role_profile_id"),
+                            "data_scope": config_context.get("data_scope") or [],
                             "query": payload.get("query") or project.summary or project.project_name,
                         },
                     )
@@ -654,7 +678,11 @@ class DealAgentRuntime:
         output["schema_validation"] = schema_validation
         output["structured_llm_json"] = schema_validation.get("parsed_json")
         output["config_context_summary"] = config_context.get("summary")
-        output["applied_config_refs"] = self._config_refs_for_agent(config_context, agent)
+        output["applied_config_refs"] = self._config_refs_for_agent(
+            config_context,
+            agent,
+            payload.get("pressure_types_json") if scenario == "pressure_test" else None,
+        )
         yield {"__agent_output__": {**agent.event_payload(), "output": output}}
 
     async def _resolve_agent_bindings(self, scenario: str, payload: dict[str, Any]) -> list[AgentBinding]:
@@ -817,11 +845,18 @@ class DealAgentRuntime:
         if config_context.get("camp") in {"vendor", "buyer"}:
             system_prompt = (
                 f"{system_prompt}\n\n"
-                "你必须优先采纳 config_context 中的业务配置。"
-                "乙方场景中，成本、交付能力、法务红线和总经理偏好优先级高于成交话术；"
-                "甲方场景中，画像模板和施压策略决定对抗动作。"
-                "输出时保留可追溯依据，不要编造未配置的底线、红线或施压偏好。"
+                "你必须优先采纳 config_context 中的阵营整体画像、当前角色画像和 data_scope 授权数据。"
+                "画像只定义你能读取哪些事实资产和角色视角，不代表固定业务规则。"
+                "输出时保留可追溯依据，不要编造未进入画像数据范围的底线、红线、预算或施压偏好。"
             )
+        if scenario == "pressure_test" and payload.get("pressure_types_json"):
+            pressure_types = self._normalize_pressure_types(payload.get("pressure_types_json"))
+            if pressure_types:
+                system_prompt = (
+                    f"{system_prompt}\n\n"
+                    f"本轮甲方施压只能聚焦这些 pressure_types：{', '.join(pressure_types)}。"
+                    "不得混入未列出的压价、压周期、扩范围、验收、付款或质疑报价策略。"
+                )
         user_payload = {
             "project": DealCrudService.serialize(project),
             "scenario": scenario,
@@ -930,7 +965,15 @@ class DealAgentRuntime:
             "payment",
             "challenge",
         ]
-        pressure_plan = self._configured_buyer_pressure_plan(config_context)
+        pressure_types = self._normalize_pressure_types(pressure_types) or [
+            "price",
+            "schedule",
+            "scope",
+            "acceptance",
+            "payment",
+            "challenge",
+        ]
+        pressure_plan = self._configured_buyer_pressure_plan(config_context, pressure_types)
         return {
             "pressure_types": pressure_types,
             "pressure_level": "high",
@@ -940,7 +983,7 @@ class DealAgentRuntime:
             "concession_options": (tool_results.get("sales_concession_match") or {}).get("strategies", []),
             "evidence_count": len(rag_hits),
             "config_context_summary": config_context.get("summary"),
-            "applied_config_refs": self._config_refs_for_agent(config_context, agent),
+            "applied_config_refs": self._config_refs_for_agent(config_context, agent, pressure_types),
         }
 
     def _review_skill(
@@ -1176,14 +1219,46 @@ class DealAgentRuntime:
         return fallback
 
     @staticmethod
-    def _configured_buyer_pressure_plan(config_context: dict[str, Any]) -> dict[str, Any]:
+    def _normalize_pressure_types(value: Any) -> list[str]:
+        if not value:
+            return []
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                value = [item.strip() for item in value.split(",")]
+        if isinstance(value, dict):
+            value = list(value.values())
+        if not isinstance(value, list):
+            value = [value]
+        aliases = {
+            "quotation_challenge": "challenge",
+            "quote_challenge": "challenge",
+            "challenge_quote": "challenge",
+        }
+        result: list[str] = []
+        for item in value:
+            pressure_type = aliases.get(str(item).strip(), str(item).strip())
+            if pressure_type and pressure_type not in result:
+                result.append(pressure_type)
+        return result
+
+    @staticmethod
+    def _configured_buyer_pressure_plan(
+        config_context: dict[str, Any],
+        pressure_types: list[str] | None = None,
+    ) -> dict[str, Any]:
         resources = config_context.get("resources") or {}
-        price = DealAgentRuntime._first_item(resources.get("price_pressure_strategies"))
-        schedule = DealAgentRuntime._first_item(resources.get("schedule_pressure_strategies"))
-        scope = DealAgentRuntime._first_item(resources.get("scope_expansion_strategies"))
-        acceptance = DealAgentRuntime._first_item(resources.get("acceptance_pressure_strategies"))
-        payment = DealAgentRuntime._first_item(resources.get("payment_pressure_strategies"))
-        challenge = DealAgentRuntime._first_item(resources.get("challenge_scripts"))
+        selected_order = DealAgentRuntime._normalize_pressure_types(pressure_types)
+        if not selected_order:
+            selected_order = ["price", "schedule", "scope", "acceptance", "payment", "challenge"]
+        selected = set(selected_order)
+        price = DealAgentRuntime._first_item(resources.get("price_pressure_strategies")) if "price" in selected else {}
+        schedule = DealAgentRuntime._first_item(resources.get("schedule_pressure_strategies")) if "schedule" in selected else {}
+        scope = DealAgentRuntime._first_item(resources.get("scope_expansion_strategies")) if "scope" in selected else {}
+        acceptance = DealAgentRuntime._first_item(resources.get("acceptance_pressure_strategies")) if "acceptance" in selected else {}
+        payment = DealAgentRuntime._first_item(resources.get("payment_pressure_strategies")) if "payment" in selected else {}
+        challenge = DealAgentRuntime._first_item(resources.get("challenge_scripts")) if "challenge" in selected else {}
         action_parts = [
             price.get("pressure_script") if price else "",
             f"要求 {schedule.get('target_days')} 天上线" if schedule and schedule.get("target_days") else "",
@@ -1193,6 +1268,7 @@ class DealAgentRuntime:
             challenge.get("question_text") if challenge else "",
         ]
         return {
+            "selected_pressure_types": selected_order,
             "buyer_action": " ".join(part for part in action_parts if part).strip(),
             "price_pressure": price or None,
             "schedule_pressure": schedule or None,
@@ -1203,20 +1279,42 @@ class DealAgentRuntime:
         }
 
     @staticmethod
-    def _config_refs_for_agent(config_context: dict[str, Any], agent: AgentBinding) -> list[dict[str, Any]]:
+    def _config_refs_for_agent(
+        config_context: dict[str, Any],
+        agent: AgentBinding,
+        pressure_types: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         refs = list(config_context.get("applied_config_refs") or [])
         if not refs:
             return []
         if agent.camp == "buyer":
-            return refs[:20]
+            selected = set(DealAgentRuntime._normalize_pressure_types(pressure_types))
+            if not selected:
+                selected = {"price", "schedule", "scope", "acceptance", "payment", "challenge"}
+            resource_by_pressure = {
+                "price": {"price_pressure_strategies", "deal_price_pressure_strategy"},
+                "schedule": {"schedule_pressure_strategies", "deal_schedule_pressure_strategy"},
+                "scope": {"scope_expansion_strategies", "deal_scope_expansion_strategy"},
+                "acceptance": {"acceptance_pressure_strategies", "deal_acceptance_pressure_strategy"},
+                "payment": {"payment_pressure_strategies", "deal_payment_pressure_strategy"},
+                "challenge": {"challenge_scripts", "deal_challenge_script"},
+            }
+            allowed = {"profile_templates", "deal_buyer_profile_template"}
+            for pressure_type in selected:
+                allowed.update(resource_by_pressure.get(pressure_type, set()))
+            return [ref for ref in refs if DealAgentRuntime._ref_resource(ref) in allowed][:20]
         advisor_type = agent.advisor_type or "general"
         resource_by_type = {
-            "technical": {"deal_vendor_role_profile", "deal_technical_capability"},
-            "delivery": {"deal_vendor_role_profile", "deal_delivery_capability"},
-            "finance": {"deal_vendor_role_profile", "deal_cost_pricing_model"},
-            "legal": {"deal_vendor_role_profile", "deal_legal_redline"},
-            "sales": {"deal_vendor_role_profile", "deal_sales_concession_strategy"},
+            "technical": {"role_profiles", "technical_capabilities", "deal_vendor_role_profile", "deal_technical_capability"},
+            "delivery": {"role_profiles", "delivery_capabilities", "deal_vendor_role_profile", "deal_delivery_capability"},
+            "finance": {"role_profiles", "cost_pricing_models", "deal_vendor_role_profile", "deal_cost_pricing_model"},
+            "legal": {"role_profiles", "legal_redlines", "deal_vendor_role_profile", "deal_legal_redline"},
+            "sales": {"role_profiles", "sales_concessions", "deal_vendor_role_profile", "deal_sales_concession_strategy"},
             "executive": {
+                "role_profiles",
+                "executive_preferences",
+                "cost_pricing_models",
+                "legal_redlines",
                 "deal_vendor_role_profile",
                 "deal_executive_decision_preference",
                 "deal_cost_pricing_model",
@@ -1226,11 +1324,105 @@ class DealAgentRuntime:
         allowed = resource_by_type.get(advisor_type)
         if not allowed:
             return refs[:20]
-        return [ref for ref in refs if ref.get("resource") in allowed][:20]
+        return [ref for ref in refs if DealAgentRuntime._ref_resource(ref) in allowed][:20]
+
+    @staticmethod
+    def _ref_resource(ref: dict[str, Any]) -> str:
+        return str(ref.get("resource_key") or ref.get("resource") or "")
 
     @staticmethod
     def _first_item(rows: list[dict[str, Any]] | None) -> dict[str, Any]:
         return rows[0] if rows else {}
+
+    @staticmethod
+    def _configured_vendor_assessment(
+        advisor_type: str,
+        fallback: dict[str, Any],
+        config_context: dict[str, Any],
+    ) -> dict[str, Any]:
+        role_profile = config_context.get("role_profile") or {}
+        camp_profile = config_context.get("camp_profile") or {}
+        data_scope = config_context.get("data_scope") or []
+        if not role_profile:
+            return fallback
+        return {
+            **fallback,
+            "level": fallback.get("level") or "按画像分析",
+            "profile_role": role_profile.get("role_name"),
+            "profile_text": role_profile.get("profile_text"),
+            "profile_json": role_profile.get("profile_json"),
+            "camp_profile": camp_profile.get("profile_name"),
+            "data_scope_count": len(data_scope),
+            "evidence": [
+                {
+                    "source_type": item.get("source_type"),
+                    "source_name": item.get("source_name"),
+                    "summary": item.get("source_summary"),
+                }
+                for item in data_scope[:8]
+            ],
+        }
+
+    @staticmethod
+    def _configured_buyer_pressure_plan(
+        config_context: dict[str, Any],
+        pressure_types: list[str] | None = None,
+    ) -> dict[str, Any]:
+        selected_order = DealAgentRuntime._normalize_pressure_types(pressure_types)
+        if not selected_order:
+            selected_order = ["price", "schedule", "scope", "acceptance", "payment", "challenge"]
+        role_profile = config_context.get("role_profile") or {}
+        camp_profile = config_context.get("camp_profile") or {}
+        data_scope = config_context.get("data_scope") or []
+        action_parts = [
+            f"基于{camp_profile.get('profile_name') or '甲方画像'}继续施压",
+            role_profile.get("profile_text") or "",
+        ]
+        return {
+            "selected_pressure_types": selected_order,
+            "buyer_action": " ".join(part for part in action_parts if part).strip(),
+            "role_profile": role_profile or None,
+            "camp_profile": camp_profile or None,
+            "evidence": [
+                {
+                    "source_type": item.get("source_type"),
+                    "source_name": item.get("source_name"),
+                    "summary": item.get("source_summary"),
+                }
+                for item in data_scope[:8]
+            ],
+        }
+
+    @staticmethod
+    def _config_refs_for_agent(
+        config_context: dict[str, Any],
+        agent: AgentBinding,
+        pressure_types: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        refs = list(config_context.get("applied_config_refs") or [])
+        role_profile = config_context.get("role_profile")
+        if role_profile:
+            refs.insert(
+                0,
+                {
+                    "resource_key": "role_profile_snapshot",
+                    "id": role_profile.get("id"),
+                    "name": role_profile.get("role_name"),
+                    "reason": f"{agent.agent_name} 当前角色画像",
+                },
+            )
+        camp_profile = config_context.get("camp_profile")
+        if camp_profile:
+            refs.insert(
+                0,
+                {
+                    "resource_key": "camp_profile",
+                    "id": camp_profile.get("id"),
+                    "name": camp_profile.get("profile_name"),
+                    "reason": f"{agent.camp} 阵营整体画像",
+                },
+            )
+        return refs[:20]
 
     def _business_output(
         self,
@@ -1247,24 +1439,29 @@ class DealAgentRuntime:
         if scenario == "pressure_test":
             skill = skill_results.get("buyer_pressure_simulation") or {}
             pressure_plan = skill.get("pressure_plan") or {}
+            selected_pressure_types = self._normalize_pressure_types(
+                pressure_plan.get("selected_pressure_types")
+                or skill.get("pressure_types")
+                or payload.get("pressure_types_json")
+            )
+            if not selected_pressure_types:
+                selected_pressure_types = ["price", "schedule", "scope", "acceptance", "payment", "challenge"]
+            selected_pressure_set = set(selected_pressure_types)
             return {
                 "pressure_level": skill.get("pressure_level", "high"),
                 "buyer_action": skill.get("buyer_action"),
                 "pressure_types": skill.get("pressure_types"),
-                "price_pressure": pressure_plan.get("price_pressure")
-                or {"script": "你们报价明显高于预算，需要给到可让采购会通过的价格。", "target": "压低 10%-20%"},
-                "schedule_pressure": pressure_plan.get("schedule_pressure")
-                or {"script": "当前周期太长，甲方要求尽快上线核心范围。", "target": "压缩周期"},
-                "scope_pressure": pressure_plan.get("scope_pressure")
-                or {"script": "移动审批、报表增强和更多接口都应包含在一期范围。", "target": "扩大范围"},
-                "acceptance_pressure": pressure_plan.get("acceptance_pressure")
-                or {"script": "希望所有模块最终一次性整体验收。", "target": "卡验收"},
-                "payment_pressure": pressure_plan.get("payment_pressure")
-                or {"script": "尾款验收后 120 天支付是标准流程。", "target": "压付款"},
-                "challenge": pressure_plan.get("challenge")
-                or {"script": "为什么同类供应商更便宜，你们报价依据是什么？", "target": "质疑报价"},
+                "price_pressure": pressure_plan.get("price_pressure") if "price" in selected_pressure_set else None,
+                "schedule_pressure": pressure_plan.get("schedule_pressure") if "schedule" in selected_pressure_set else None,
+                "scope_pressure": pressure_plan.get("scope_pressure") if "scope" in selected_pressure_set else None,
+                "acceptance_pressure": pressure_plan.get("acceptance_pressure") if "acceptance" in selected_pressure_set else None,
+                "payment_pressure": pressure_plan.get("payment_pressure") if "payment" in selected_pressure_set else None,
+                "challenge": pressure_plan.get("challenge") if "challenge" in selected_pressure_set else None,
                 "config_context_summary": config_context.get("summary"),
-                "applied_config_refs": self._config_refs_for_agent(config_context, agent),
+                "camp_profile": config_context.get("camp_profile"),
+                "role_profile": config_context.get("role_profile"),
+                "data_scope": config_context.get("data_scope") or [],
+                "applied_config_refs": self._config_refs_for_agent(config_context, agent, selected_pressure_types),
                 "llm_text": llm_text,
                 "rag_hits": rag_hits[:3],
                 "tool_results": tool_results,
@@ -1283,6 +1480,9 @@ class DealAgentRuntime:
                 "risk_redlines": skill.get("risk_redlines") or [],
                 "communication_summary": "保持合作态度，但坚持价格、范围、付款、验收四条底线。",
                 "config_context_summary": config_context.get("summary"),
+                "camp_profile": config_context.get("camp_profile"),
+                "role_profile": config_context.get("role_profile"),
+                "data_scope": config_context.get("data_scope") or [],
                 "applied_config_refs": (config_context.get("applied_config_refs") or [])[:20],
                 "llm_text": llm_text,
                 "rag_hits": rag_hits[:3],
@@ -1303,6 +1503,9 @@ class DealAgentRuntime:
             "advisor_type": advisor_type,
             "assessment": assessment,
             "config_context_summary": config_context.get("summary"),
+            "camp_profile": config_context.get("camp_profile"),
+            "role_profile": config_context.get("role_profile"),
+            "data_scope": config_context.get("data_scope") or [],
             "applied_config_refs": self._config_refs_for_agent(config_context, agent),
             "llm_text": llm_text,
             "rag_hits": rag_hits[:3],
@@ -1352,6 +1555,8 @@ class DealAgentRuntime:
             result["risk_redlines"] = self._vendor_risk_redlines(result)
             result["approval_required"] = True
             result["applied_config_refs"] = self._collect_applied_config_refs(agent_outputs)
+            result["schema_validation"] = self._aggregate_schema_validation(agent_outputs)
+            result["structured_llm_json"] = self._aggregate_structured_llm_json(agent_outputs)
             return result
 
         if scenario == "pressure_test":
@@ -1385,12 +1590,65 @@ class DealAgentRuntime:
         for item in agent_outputs:
             output = item.get("output") or {}
             for ref in output.get("applied_config_refs") or []:
-                key = (str(ref.get("resource")), ref.get("id"))
+                key = (DealAgentRuntime._ref_resource(ref), ref.get("id"))
                 if key in seen:
                     continue
                 seen.add(key)
                 refs.append(ref)
         return refs[:50]
+
+    @staticmethod
+    def _aggregate_schema_validation(agent_outputs: list[dict[str, Any]]) -> dict[str, Any] | None:
+        items: list[dict[str, Any]] = []
+        for item in agent_outputs:
+            output = item.get("output") or {}
+            validation = output.get("schema_validation")
+            if not isinstance(validation, dict):
+                continue
+            items.append(
+                {
+                    "agent_id": item.get("agent_id"),
+                    "agent_name": item.get("agent_name"),
+                    "advisor_type": item.get("advisor_type") or output.get("advisor_type"),
+                    "schema_validation": validation,
+                }
+            )
+        if not items:
+            return None
+        if len(items) == 1:
+            return dict(items[0]["schema_validation"])
+        missing_fields: list[str] = []
+        for item in items:
+            missing_fields.extend(item["schema_validation"].get("missing_fields") or [])
+        return {
+            "valid": all(bool(item["schema_validation"].get("valid")) for item in items),
+            "agent_validations": items,
+            "missing_fields": sorted(set(missing_fields)),
+        }
+
+    @staticmethod
+    def _aggregate_structured_llm_json(agent_outputs: list[dict[str, Any]]) -> Any:
+        items: list[dict[str, Any]] = []
+        for item in agent_outputs:
+            output = item.get("output") or {}
+            value = output.get("structured_llm_json")
+            if value is None and isinstance(output.get("schema_validation"), dict):
+                value = output["schema_validation"].get("parsed_json")
+            if value is None:
+                continue
+            items.append(
+                {
+                    "agent_id": item.get("agent_id"),
+                    "agent_name": item.get("agent_name"),
+                    "advisor_type": item.get("advisor_type") or output.get("advisor_type"),
+                    "structured_llm_json": value,
+                }
+            )
+        if not items:
+            return None
+        if len(items) == 1:
+            return items[0]["structured_llm_json"]
+        return items
 
     @staticmethod
     def _vendor_checklist(result: dict[str, Any]) -> list[str]:

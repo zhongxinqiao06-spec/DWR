@@ -83,6 +83,8 @@ class DealAgentConfigService(DealCrudService):
     ) -> dict[str, Any]:
         if slug in self.primary_agent_slugs:
             return await self._create_primary_agent(slug, data, user_id=user_id)
+        if slug == "orchestration-bindings":
+            return await self._create_orchestration_binding(data, user_id=user_id)
         row = await super().create_record(slug, data, user_id=user_id)
         if slug == "model-deployments":
             return (await self._enrich_model_deployments([row]))[0]
@@ -97,6 +99,8 @@ class DealAgentConfigService(DealCrudService):
     ) -> dict[str, Any]:
         if slug in self.primary_agent_slugs:
             return await self._update_primary_agent(slug, data_id, data, user_id=user_id)
+        if slug == "orchestration-bindings":
+            return await self._update_orchestration_binding(data_id, data, user_id=user_id)
         row = await super().update_record(slug, data_id, data, user_id=user_id)
         if slug == "model-deployments":
             return (await self._enrich_model_deployments([row]))[0]
@@ -253,6 +257,74 @@ class DealAgentConfigService(DealCrudService):
             )
         return enriched_rows
 
+    async def _create_orchestration_binding(self, data: dict[str, Any], user_id: int | None = None) -> dict[str, Any]:
+        payload = self.clean_payload(agent_models.DealAgentOrchestrationBinding, data, user_id=user_id)
+        await self._validate_camp_profile(payload.get("camp"), payload.get("camp_profile_id"))
+        if self._payload_is_active(payload):
+            await self._disable_other_bindings(str(payload.get("camp")))
+        obj = agent_models.DealAgentOrchestrationBinding(**payload)
+        self.db.add(obj)
+        await self.db.flush()
+        await self.db.refresh(obj)
+        return await self._enrich_orchestration_binding(self.serialize(obj))
+
+    async def _update_orchestration_binding(
+        self,
+        data_id: int,
+        data: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        obj = await self.db.get(agent_models.DealAgentOrchestrationBinding, data_id)
+        if obj is None or obj.is_delete:
+            raise ValueError("阵营画像绑定不存在")
+        payload = self.clean_payload(agent_models.DealAgentOrchestrationBinding, data, user_id=user_id, is_update=True)
+        camp = str(payload.get("camp") or obj.camp)
+        camp_profile_id = payload.get("camp_profile_id", obj.camp_profile_id)
+        await self._validate_camp_profile(camp, camp_profile_id)
+        for key, value in payload.items():
+            setattr(obj, key, value)
+        if self._next_is_active(obj, payload):
+            await self._disable_other_bindings(camp, exclude_id=obj.id)
+        await self.db.flush()
+        await self.db.refresh(obj)
+        return await self._enrich_orchestration_binding(self.serialize(obj))
+
+    async def _validate_camp_profile(self, camp: Any, profile_id: Any) -> None:
+        if camp not in {"vendor", "buyer"}:
+            raise ValueError("阵营画像绑定仅支持 vendor/buyer")
+        if not profile_id:
+            raise ValueError("请选择已发布的阵营画像")
+        profile = await self.db.get(agent_models.DealCampProfile, int(profile_id))
+        if (
+            profile is None
+            or profile.is_delete
+            or profile.camp != camp
+            or profile.enabled != 1
+            or profile.status != 1
+        ):
+            raise ValueError("阵营画像不存在或未发布")
+
+    async def _disable_other_bindings(self, camp: str, exclude_id: int | None = None) -> None:
+        sql = (
+            update(agent_models.DealAgentOrchestrationBinding)
+            .where(
+                agent_models.DealAgentOrchestrationBinding.is_delete == false(),
+                agent_models.DealAgentOrchestrationBinding.camp == camp,
+                agent_models.DealAgentOrchestrationBinding.enabled == 1,
+            )
+            .values(enabled=0)
+        )
+        if exclude_id:
+            sql = sql.where(agent_models.DealAgentOrchestrationBinding.id != exclude_id)
+        await self.db.execute(sql)
+
+    async def _enrich_orchestration_binding(self, row: dict[str, Any]) -> dict[str, Any]:
+        profile = await self.db.get(agent_models.DealCampProfile, row.get("camp_profile_id"))
+        return {
+            **row,
+            "camp_profile": self.serialize(profile) if profile and not profile.is_delete else None,
+        }
+
     async def workflow_options(self) -> dict[str, Any]:
         runtime_profiles = await self._list(agent_models.DealAgentRuntimeProfile)
         providers = await self._list(agent_models.DealModelProvider)
@@ -264,6 +336,9 @@ class DealAgentConfigService(DealCrudService):
         skill_dags = await self._list(agent_models.DealSkillDag)
         rag_profiles = await self._list(agent_models.DealRagProfile)
         mcp_policies = await self._list(agent_models.DealMcpPolicy)
+        camp_profiles = await self._list(agent_models.DealCampProfile)
+        role_profiles = await self._list(agent_models.DealRoleProfileSnapshot)
+        orchestration_bindings = await self._list(agent_models.DealAgentOrchestrationBinding)
 
         profile_map = {item["id"]: item for item in runtime_profiles}
         provider_map = {item["id"]: item for item in providers}
@@ -274,6 +349,7 @@ class DealAgentConfigService(DealCrudService):
         rag_map = {item["id"]: item for item in rag_profiles}
         policy_map = {item["id"]: item for item in mcp_policies}
         param_map = {item["id"]: item for item in model_params}
+        camp_profile_map = {item["id"]: item for item in camp_profiles}
 
         def enrich_deployment(deployment: dict[str, Any]) -> dict[str, Any]:
             provider = provider_map.get(deployment.get("provider_id"))
@@ -333,9 +409,22 @@ class DealAgentConfigService(DealCrudService):
         buyer_agents = [enrich_agent(item, "buyer") for item in await self._list(agent_models.DealBuyerOpponentAgent)]
         review_agents = [enrich_agent(item, "review") for item in await self._list(agent_models.DealReviewAgent)]
 
+        enriched_bindings = [
+            {
+                **item,
+                "camp_profile": camp_profile_map.get(item.get("camp_profile_id")),
+                "role_profiles": [
+                    role
+                    for role in role_profiles
+                    if role.get("profile_id") == item.get("camp_profile_id") and role.get("enabled") == 1
+                ],
+            }
+            for item in orchestration_bindings
+        ]
+
         orchestration_health = {
-            "vendor": self._primary_agent_health(vendor_agents),
-            "buyer": self._primary_agent_health(buyer_agents),
+            "vendor": self._orchestration_health(vendor_agents, enriched_bindings, "vendor"),
+            "buyer": self._orchestration_health(buyer_agents, enriched_bindings, "buyer"),
         }
 
         return {
@@ -353,6 +442,9 @@ class DealAgentConfigService(DealCrudService):
             "skillDags": skill_dags,
             "ragProfiles": rag_profiles,
             "mcpPolicies": mcp_policies,
+            "campProfiles": camp_profiles,
+            "roleProfiles": role_profiles,
+            "orchestrationBindings": enriched_bindings,
         }
 
     @classmethod
@@ -369,6 +461,30 @@ class DealAgentConfigService(DealCrudService):
             "valid": len(primary_agents) == 1,
             "primaryAgent": primary_agent,
             "primaryCount": len(primary_agents),
+        }
+
+    @classmethod
+    def _orchestration_health(
+        cls,
+        agents: list[dict[str, Any]],
+        bindings: list[dict[str, Any]],
+        camp: str,
+    ) -> dict[str, Any]:
+        primary = cls._primary_agent_health(agents)
+        active_bindings = [
+            item
+            for item in bindings
+            if item.get("camp") == camp and item.get("enabled") == 1 and item.get("status") == 1
+        ]
+        active_binding = active_bindings[0] if active_bindings else None
+        profile_valid = bool(active_binding and active_binding.get("camp_profile"))
+        return {
+            **primary,
+            "valid": bool(primary.get("valid")) and profile_valid,
+            "profileValid": profile_valid,
+            "activeProfileBinding": active_binding,
+            "activeProfile": (active_binding or {}).get("camp_profile"),
+            "profileBindingCount": len(active_bindings),
         }
 
     async def bind_agent_runtime_profile(

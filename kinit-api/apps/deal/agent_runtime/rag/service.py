@@ -22,6 +22,7 @@ class RagService:
         self,
         query: str,
         profile_id: int | None = None,
+        collection_ids: list[int] | None = None,
         project_id: int | None = None,
         run_id: int | None = None,
         run_code: str | None = None,
@@ -29,7 +30,7 @@ class RagService:
         started = time.perf_counter()
         profile = await self.db.get(agent_models.DealRagProfile, profile_id) if profile_id else None
         top_k = profile.top_k if profile and profile.top_k else 5
-        collection_ids = self._collection_ids(profile)
+        collection_ids = [int(item) for item in (collection_ids or []) if str(item).isdigit()] or self._collection_ids(profile)
         if not collection_ids:
             rows = (
                 await self.db.scalars(

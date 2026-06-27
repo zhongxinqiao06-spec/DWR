@@ -33,6 +33,9 @@ DROP TABLE IF EXISTS `deal_mcp_server`;
 DROP TABLE IF EXISTS `deal_skill_dag`;
 DROP TABLE IF EXISTS `deal_skill_definition`;
 DROP TABLE IF EXISTS `deal_agent_runtime_profile`;
+DROP TABLE IF EXISTS `deal_operation_config_ref`;
+DROP TABLE IF EXISTS `deal_operation_data_scope`;
+DROP TABLE IF EXISTS `deal_operation_profile`;
 DROP TABLE IF EXISTS `deal_buyer_opponent_agent`;
 DROP TABLE IF EXISTS `deal_vendor_advisor_agent`;
 DROP TABLE IF EXISTS `deal_review_agent`;
@@ -1080,6 +1083,119 @@ CREATE TABLE `deal_rag_profile` (
   UNIQUE KEY `uk_deal_rag_profile_code` (`profile_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RAG 调度配置';
 
+CREATE TABLE `deal_camp_profile` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
+  `camp` VARCHAR(40) NOT NULL COMMENT 'vendor/buyer',
+  `profile_code` VARCHAR(100) NOT NULL COMMENT 'Profile code',
+  `profile_name` VARCHAR(120) NOT NULL COMMENT 'Profile name',
+  `version` VARCHAR(40) NOT NULL DEFAULT 'v1' COMMENT 'Version',
+  `source_digest` VARCHAR(128) DEFAULT NULL COMMENT 'Data scope digest',
+  `profile_text` TEXT DEFAULT NULL COMMENT 'Generated editable camp profile',
+  `profile_json` JSON DEFAULT NULL COMMENT 'Structured profile',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Enabled',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Soft delete',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_camp_profile_code` (`profile_code`),
+  KEY `idx_deal_camp_profile_camp` (`camp`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Camp profile version';
+
+CREATE TABLE `deal_camp_profile_data_scope` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
+  `profile_id` BIGINT UNSIGNED NOT NULL COMMENT 'Camp profile ID',
+  `source_type` VARCHAR(80) NOT NULL COMMENT 'Source type',
+  `source_id` BIGINT UNSIGNED NOT NULL COMMENT 'Source ID',
+  `purpose` VARCHAR(80) DEFAULT NULL COMMENT 'Purpose',
+  `required` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Required',
+  `weight` DECIMAL(6,3) DEFAULT NULL COMMENT 'Weight',
+  `config_json` JSON DEFAULT NULL COMMENT 'Config',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Enabled',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Soft delete',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_camp_profile_data_scope_profile` (`profile_id`),
+  KEY `idx_deal_camp_profile_data_scope_source` (`source_type`,`source_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Data assets visible to camp profile';
+
+CREATE TABLE `deal_role_profile_snapshot` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
+  `profile_id` BIGINT UNSIGNED NOT NULL COMMENT 'Camp profile ID',
+  `camp` VARCHAR(40) NOT NULL COMMENT 'vendor/buyer',
+  `role_code` VARCHAR(80) NOT NULL COMMENT 'Role code',
+  `role_name` VARCHAR(120) NOT NULL COMMENT 'Role name',
+  `role_type` VARCHAR(80) DEFAULT NULL COMMENT 'Role type',
+  `profile_text` TEXT DEFAULT NULL COMMENT 'Generated editable role profile',
+  `profile_json` JSON DEFAULT NULL COMMENT 'Structured role profile',
+  `source_digest` VARCHAR(128) DEFAULT NULL COMMENT 'Data digest',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Enabled',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Soft delete',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_role_profile_snapshot_profile` (`profile_id`),
+  KEY `idx_deal_role_profile_snapshot_role` (`camp`,`role_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Role profile snapshot under camp profile';
+
+CREATE TABLE `deal_profile_generation_run` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
+  `profile_id` BIGINT UNSIGNED NOT NULL COMMENT 'Camp profile ID',
+  `camp` VARCHAR(40) NOT NULL COMMENT 'vendor/buyer',
+  `run_code` VARCHAR(80) NOT NULL COMMENT 'Run code',
+  `run_status` VARCHAR(40) NOT NULL DEFAULT 'pending' COMMENT 'Run status',
+  `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Model param ID',
+  `input_json` JSON DEFAULT NULL COMMENT 'Input',
+  `output_json` JSON DEFAULT NULL COMMENT 'Output',
+  `error_message` TEXT DEFAULT NULL COMMENT 'Error',
+  `started_at` DATETIME DEFAULT NULL COMMENT 'Started at',
+  `finished_at` DATETIME DEFAULT NULL COMMENT 'Finished at',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Soft delete',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_deal_profile_generation_run_code` (`run_code`),
+  KEY `idx_deal_profile_generation_run_profile` (`profile_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Camp profile generation run';
+
+CREATE TABLE `deal_agent_orchestration_binding` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
+  `camp` VARCHAR(40) NOT NULL COMMENT 'vendor/buyer',
+  `camp_profile_id` BIGINT UNSIGNED NOT NULL COMMENT 'Camp profile ID',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Enabled',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Soft delete',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_agent_orchestration_binding_camp` (`camp`),
+  KEY `idx_deal_agent_orchestration_binding_profile` (`camp_profile_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Camp profile selected by Agent orchestration';
+
 CREATE TABLE `deal_agent_runtime_profile` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `profile_code` VARCHAR(100) NOT NULL COMMENT '运行档案编码',
@@ -1382,6 +1498,8 @@ VALUES
 (3,'数据管理','历史项目库','/deal/data/history-projects','deal:data:history-project:view','P0','views/DealWarRoom/Data/HistoryProject',3),
 (4,'数据管理','向量库管理','/deal/data/vector-store','deal:data:vector-store:view','P1','views/DealWarRoom/Data/VectorStore',4),
 (5,'数据管理','数据清洗规则','/deal/data/cleaning-rules','deal:data:cleaning-rule:view','P1','views/DealWarRoom/Data/CleaningRule',5),
+(34,'乙方作战配置','乙方接单方案','/deal/vendor/operation-settings','deal:vendor:operation-settings:view','P0','views/DealWarRoom/VendorConfig/OperationSettings',5),
+(34,'乙方作战配置','乙方接单方案','/deal/vendor/operation-settings','deal:vendor:operation-settings:view','P0','views/DealWarRoom/VendorConfig/OperationSettings',5),
 (6,'乙方作战配置','乙方角色画像','/deal/vendor/role-profiles','deal:vendor:role-profile:view','P0','views/DealWarRoom/VendorConfig/RoleProfile',6),
 (7,'乙方作战配置','技术能力配置','/deal/vendor/technical-capabilities','deal:vendor:technical-capability:view','P0','views/DealWarRoom/VendorConfig/TechnicalCapability',7),
 (8,'乙方作战配置','交付能力配置','/deal/vendor/delivery-capabilities','deal:vendor:delivery-capability:view','P0','views/DealWarRoom/VendorConfig/DeliveryCapability',8),
@@ -1389,6 +1507,8 @@ VALUES
 (10,'乙方作战配置','法务红线配置','/deal/vendor/legal-redlines','deal:vendor:legal-redline:view','P0','views/DealWarRoom/VendorConfig/LegalRedline',10),
 (11,'乙方作战配置','销售让步策略','/deal/vendor/sales-concessions','deal:vendor:sales-concession:view','P0','views/DealWarRoom/VendorConfig/SalesConcession',11),
 (12,'乙方作战配置','总经理决策偏好','/deal/vendor/executive-preferences','deal:vendor:executive-preference:view','P0','views/DealWarRoom/VendorConfig/ExecutivePreference',12),
+(35,'甲方对抗配置','甲方对抗方案','/deal/buyer/operation-settings','deal:buyer:operation-settings:view','P0','views/DealWarRoom/BuyerConfig/OperationSettings',12),
+(35,'甲方对抗配置','甲方对抗方案','/deal/buyer/operation-settings','deal:buyer:operation-settings:view','P0','views/DealWarRoom/BuyerConfig/OperationSettings',12),
 (13,'甲方对抗配置','甲方画像模板','/deal/buyer/profile-templates','deal:buyer:profile-template:view','P0','views/DealWarRoom/BuyerConfig/ProfileTemplate',13),
 (14,'甲方对抗配置','压价策略配置','/deal/buyer/price-pressure-strategies','deal:buyer:price-pressure:view','P0','views/DealWarRoom/BuyerConfig/PricePressure',14),
 (15,'甲方对抗配置','压周期策略配置','/deal/buyer/schedule-pressure-strategies','deal:buyer:schedule-pressure:view','P0','views/DealWarRoom/BuyerConfig/SchedulePressure',15),
@@ -1646,7 +1766,7 @@ VALUES
 (1,2,'DeepSeek 环境变量 Key',NULL,NULL,NULL,'DEEPSEEK_API_KEY',1,1),
 (2,3,'智谱 GLM 环境变量 Key',NULL,NULL,NULL,'ZHIPU_API_KEY',1,2),
 (3,4,'通义兼容模式环境变量 Key',NULL,NULL,NULL,'DASHSCOPE_API_KEY',1,3),
-(4,7,'open-ainext 数据库 Key',NULL,NULL,NULL,NULL,1,4);
+(4,7,'open-ainext 环境变量 Key',NULL,NULL,NULL,'OPENAINEXT_API_KEY',1,4);
 
 INSERT INTO `deal_model_deployment`
 (`id`,`model_code`,`provider_id`,`api_key_id`,`model_name`,`model_type`,`model_icon_url`,`supports_stream`,`supports_tool_call`,`supports_json_mode`,`context_window`,`status`,`sort`)
@@ -1675,8 +1795,8 @@ VALUES
 INSERT INTO `deal_model_param_config`
 (`id`,`config_name`,`model_name`,`model_deployment_id`,`temperature`,`max_tokens`,`timeout_seconds`,`retry_count`,`extra_json`,`sort`)
 VALUES
-(1,'稳健结构化输出','deepseek-v4-pro',5,0.20,1800,60,1,'{"responseFormat":"json","defaultModel":"deepseek-v4-pro"}',1),
-(2,'甲方施压生成','deepseek-v4-pro',5,0.60,1200,60,1,'{"responseFormat":"json","defaultModel":"deepseek-v4-pro"}',2);
+(1,'稳健结构化输出','gpt-5.5',6,0.20,1800,60,1,'{"responseFormat":"json","defaultModel":"gpt-5.5","provider":"open-ainext"}',1),
+(2,'甲方施压生成','gpt-5.5',6,0.60,1200,60,1,'{"responseFormat":"json","defaultModel":"gpt-5.5","provider":"open-ainext"}',2);
 
 INSERT INTO `deal_output_schema_config`
 (`id`,`schema_name`,`schema_type`,`version`,`schema_json`,`example_json`,`enabled`,`sort`)
@@ -1727,12 +1847,63 @@ INSERT INTO `deal_rag_profile`
 VALUES
 (1,'project_materials_default','项目材料与历史项目默认 RAG','[1]',5,NULL,NULL,'请只引用项目材料、历史项目和切块检索命中的事实，不要编造合同条件。',1,1);
 
-INSERT INTO `deal_agent_runtime_profile`
-(`id`,`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`runtime_config_json`,`enabled`,`sort`)
+INSERT INTO `deal_operation_profile`
+(`id`,`profile_code`,`profile_name`,`camp`,`scenario`,`description`,`enabled`,`status`,`sort`)
 VALUES
-(1,'vendor_default_runtime','乙方顾问默认运行配置','vendor',1,1,1,1,1,1,'{"stream":true,"jsonMode":true}',1,1),
-(2,'buyer_default_runtime','甲方对抗默认运行配置','buyer',2,2,2,2,1,2,'{"stream":true,"pressureTypes":["price","schedule","scope","acceptance","payment","challenge"]}',1,2),
-(3,'review_default_runtime','裁判复盘默认运行配置','review',1,3,3,3,1,3,'{"stream":true,"jsonMode":true}',1,3);
+(1,'vendor_intake_default','乙方接单默认方案','vendor','vendor_assessment','承接数据管理中的项目材料、历史项目、向量集合和清洗规则，并组合乙方能力、报价、红线、让步和决策偏好。',1,1,1),
+(2,'buyer_opponent_default','甲方对抗默认方案','buyer','pressure_test','承接数据管理中的项目材料、历史项目、向量集合和清洗规则，并组合甲方画像、施压策略和质疑话术。',1,1,1);
+
+INSERT INTO `deal_operation_data_scope`
+(`profile_id`,`source_type`,`source_id`,`purpose`,`required`,`weight`,`enabled`,`status`,`sort`)
+VALUES
+(1,'project_material',1,'runtime_context',1,1.000,1,1,1),
+(1,'project_material',2,'runtime_context',0,0.800,1,1,2),
+(1,'crawler_result',1,'runtime_context',0,0.500,1,1,3),
+(1,'history_project',1,'runtime_context',0,0.800,1,1,4),
+(1,'history_project',2,'runtime_context',0,0.800,1,1,5),
+(1,'vector_collection',1,'runtime_context',1,1.000,1,1,6),
+(1,'cleaning_rule',1,'runtime_context',0,0.500,1,1,7),
+(2,'project_material',1,'runtime_context',1,1.000,1,1,1),
+(2,'project_material',2,'runtime_context',0,0.800,1,1,2),
+(2,'crawler_result',1,'runtime_context',0,0.500,1,1,3),
+(2,'history_project',1,'runtime_context',0,0.800,1,1,4),
+(2,'history_project',2,'runtime_context',0,0.800,1,1,5),
+(2,'vector_collection',1,'runtime_context',1,1.000,1,1,6),
+(2,'cleaning_rule',1,'runtime_context',0,0.500,1,1,7);
+
+INSERT INTO `deal_operation_config_ref`
+(`profile_id`,`resource_key`,`resource_id`,`purpose`,`weight`,`enabled`,`status`,`sort`)
+VALUES
+(1,'role_profiles',1,'runtime_rule',1.000,1,1,1),
+(1,'role_profiles',2,'runtime_rule',1.000,1,1,2),
+(1,'role_profiles',3,'runtime_rule',1.000,1,1,3),
+(1,'role_profiles',4,'runtime_rule',1.000,1,1,4),
+(1,'role_profiles',5,'runtime_rule',1.000,1,1,5),
+(1,'role_profiles',6,'runtime_rule',1.000,1,1,6),
+(1,'technical_capabilities',1,'runtime_rule',1.000,1,1,7),
+(1,'delivery_capabilities',1,'runtime_rule',1.000,1,1,8),
+(1,'cost_pricing_models',1,'runtime_rule',1.000,1,1,9),
+(1,'legal_redlines',1,'runtime_rule',1.000,1,1,10),
+(1,'legal_redlines',2,'runtime_rule',1.000,1,1,11),
+(1,'legal_redlines',3,'runtime_rule',1.000,1,1,12),
+(1,'sales_concessions',1,'runtime_rule',1.000,1,1,13),
+(1,'sales_concessions',2,'runtime_rule',1.000,1,1,14),
+(1,'executive_preferences',1,'runtime_rule',1.000,1,1,15),
+(2,'profile_templates',1,'runtime_rule',1.000,1,1,1),
+(2,'price_pressure_strategies',1,'runtime_rule',1.000,1,1,2),
+(2,'schedule_pressure_strategies',1,'runtime_rule',1.000,1,1,3),
+(2,'scope_expansion_strategies',1,'runtime_rule',1.000,1,1,4),
+(2,'acceptance_pressure_strategies',1,'runtime_rule',1.000,1,1,5),
+(2,'payment_pressure_strategies',1,'runtime_rule',1.000,1,1,6),
+(2,'challenge_scripts',1,'runtime_rule',1.000,1,1,7),
+(2,'challenge_scripts',2,'runtime_rule',1.000,1,1,8);
+
+INSERT INTO `deal_agent_runtime_profile`
+(`id`,`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`operation_profile_id`,`runtime_config_json`,`enabled`,`sort`)
+VALUES
+(1,'vendor_default_runtime','乙方顾问默认运行配置','vendor',1,1,1,1,1,1,1,'{"stream":true,"jsonMode":true}',1,1),
+(2,'buyer_default_runtime','甲方对抗默认运行配置','buyer',2,2,2,2,1,2,2,'{"stream":true,"pressureTypes":["price","schedule","scope","acceptance","payment","challenge"]}',1,2),
+(3,'review_default_runtime','裁判复盘默认运行配置','review',1,3,3,3,1,3,NULL,'{"stream":true,"jsonMode":true}',1,3);
 
 INSERT INTO `deal_vendor_advisor_agent`
 (`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`sort`)
@@ -1875,16 +2046,16 @@ SET @buyer_profile_template_id := (
 );
 
 INSERT INTO `deal_agent_runtime_profile`
-(`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`runtime_config_json`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
+(`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`operation_profile_id`,`runtime_config_json`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
 VALUES
-('vendor_technical_runtime','乙方技术顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"technical","roleFocus":["技术可行性","ERP接口","系统边界","数据安全"],"decisionRole":false}',1,1,11,NOW(),NOW(),0),
-('vendor_delivery_runtime','乙方交付顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"delivery","roleFocus":["交付周期","里程碑","资源投入","验收路径"],"decisionRole":false}',1,1,12,NOW(),NOW(),0),
-('vendor_finance_runtime','乙方财务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"finance","roleFocus":["报价底线","毛利风险","现金流","付款条件"],"decisionRole":false}',1,1,13,NOW(),NOW(),0),
-('vendor_legal_runtime','乙方法务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"legal","roleFocus":["合同红线","验收条款","责任上限","知识产权"],"decisionRole":false}',1,1,14,NOW(),NOW(),0),
-('vendor_sales_runtime','乙方销售顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"sales","roleFocus":["客户关系","成交概率","让步交换","沟通话术"],"decisionRole":false}',1,1,15,NOW(),NOW(),0),
-('vendor_executive_runtime','乙方总经理决策运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"executive","roleFocus":["利润","战略客户","交付风险","现金流","最终接单决策"],"decisionRole":true}',1,1,16,NOW(),NOW(),0),
-('buyer_executive_runtime','甲方总经理决策运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,'{"stream":true,"pressureTypes":["decision","budget","approval","risk"],"buyerRole":"executive","roleFocus":["预算拍板","风险取舍","内部审批","最终供应商选择"],"decisionRole":true}',1,1,21,NOW(),NOW(),0),
-('buyer_technical_runtime','甲方技术评审运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,'{"stream":true,"pressureTypes":["scope","schedule","acceptance","technical_risk"],"buyerRole":"technical","roleFocus":["接口风险","技术方案","验收标准","上线可行性"],"decisionRole":false}',1,1,22,NOW(),NOW(),0)
+('vendor_technical_runtime','乙方技术顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"technical","roleFocus":["技术可行性","ERP接口","系统边界","数据安全"],"decisionRole":false}',1,1,11,NOW(),NOW(),0),
+('vendor_delivery_runtime','乙方交付顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"delivery","roleFocus":["交付周期","里程碑","资源投入","验收路径"],"decisionRole":false}',1,1,12,NOW(),NOW(),0),
+('vendor_finance_runtime','乙方财务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"finance","roleFocus":["报价底线","毛利风险","现金流","付款条件"],"decisionRole":false}',1,1,13,NOW(),NOW(),0),
+('vendor_legal_runtime','乙方法务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"legal","roleFocus":["合同红线","验收条款","责任上限","知识产权"],"decisionRole":false}',1,1,14,NOW(),NOW(),0),
+('vendor_sales_runtime','乙方销售顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"sales","roleFocus":["客户关系","成交概率","让步交换","沟通话术"],"decisionRole":false}',1,1,15,NOW(),NOW(),0),
+('vendor_executive_runtime','乙方总经理决策运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"executive","roleFocus":["利润","战略客户","交付风险","现金流","最终接单决策"],"decisionRole":true}',1,1,16,NOW(),NOW(),0),
+('buyer_executive_runtime','甲方总经理决策运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,2,'{"stream":true,"pressureTypes":["decision","budget","approval","risk"],"buyerRole":"executive","roleFocus":["预算拍板","风险取舍","内部审批","最终供应商选择"],"decisionRole":true}',1,1,21,NOW(),NOW(),0),
+('buyer_technical_runtime','甲方技术评审运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,2,'{"stream":true,"pressureTypes":["scope","schedule","acceptance","technical_risk"],"buyerRole":"technical","roleFocus":["接口风险","技术方案","验收标准","上线可行性"],"decisionRole":false}',1,1,22,NOW(),NOW(),0)
 ON DUPLICATE KEY UPDATE
   `profile_name` = VALUES(`profile_name`),
   `agent_camp` = VALUES(`agent_camp`),
@@ -1894,6 +2065,7 @@ ON DUPLICATE KEY UPDATE
   `skill_dag_id` = VALUES(`skill_dag_id`),
   `rag_profile_id` = VALUES(`rag_profile_id`),
   `mcp_policy_id` = VALUES(`mcp_policy_id`),
+  `operation_profile_id` = VALUES(`operation_profile_id`),
   `runtime_config_json` = VALUES(`runtime_config_json`),
   `enabled` = VALUES(`enabled`),
   `status` = VALUES(`status`),

@@ -231,6 +231,74 @@ class DealRagProfile(DealStatusMixin, BaseModel):
     enabled: Mapped[int] = mapped_column(Integer, default=1)
 
 
+class DealCampProfile(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_camp_profile"
+    __table_args__ = {"comment": "Camp-level generated profile version"}
+
+    camp: Mapped[str] = mapped_column(String(40), index=True)
+    profile_code: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    profile_name: Mapped[str] = mapped_column(String(120))
+    version: Mapped[str] = mapped_column(String(40), default="v1")
+    source_digest: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    profile_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    profile_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    enabled: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class DealCampProfileDataScope(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_camp_profile_data_scope"
+    __table_args__ = {"comment": "Data assets visible to a camp profile"}
+
+    profile_id: Mapped[int] = mapped_column(Integer, index=True)
+    source_type: Mapped[str] = mapped_column(String(80), index=True)
+    source_id: Mapped[int] = mapped_column(Integer, index=True)
+    purpose: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    required: Mapped[int] = mapped_column(Integer, default=0)
+    weight: Mapped[Decimal | None] = mapped_column(Numeric(6, 3), nullable=True)
+    config_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    enabled: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class DealRoleProfileSnapshot(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_role_profile_snapshot"
+    __table_args__ = {"comment": "Generated role profile snapshot under a camp profile"}
+
+    profile_id: Mapped[int] = mapped_column(Integer, index=True)
+    camp: Mapped[str] = mapped_column(String(40), index=True)
+    role_code: Mapped[str] = mapped_column(String(80), index=True)
+    role_name: Mapped[str] = mapped_column(String(120))
+    role_type: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    profile_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    profile_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    source_digest: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    enabled: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class DealProfileGenerationRun(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_profile_generation_run"
+    __table_args__ = {"comment": "Camp profile generation run"}
+
+    profile_id: Mapped[int] = mapped_column(Integer, index=True)
+    camp: Mapped[str] = mapped_column(String(40), index=True)
+    run_code: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    run_status: Mapped[str] = mapped_column(String(40), default="pending", index=True)
+    model_param_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    input_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    output_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DealAgentOrchestrationBinding(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_agent_orchestration_binding"
+    __table_args__ = {"comment": "Camp profile selected by Agent orchestration"}
+
+    camp: Mapped[str] = mapped_column(String(40), index=True)
+    camp_profile_id: Mapped[int] = mapped_column(Integer, index=True)
+    enabled: Mapped[int] = mapped_column(Integer, default=1)
+
+
 class DealAgentRuntimeProfile(DealStatusMixin, BaseModel):
     __tablename__ = "deal_agent_runtime_profile"
     __table_args__ = {"comment": "Reusable Agent runtime profile"}

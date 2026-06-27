@@ -10,7 +10,7 @@ export const constantRouterMap: AppRouteRecordRaw[] = [
   {
     path: '/',
     component: Layout,
-    redirect: '/home',
+    redirect: 'dashboard/workplace',
     name: 'Root',
     meta: {
       hidden: true

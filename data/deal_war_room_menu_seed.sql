@@ -16,8 +16,8 @@ INSERT INTO `vadmin_auth_menu`
 (`id`,`title`,`icon`,`redirect`,`component`,`path`,`disabled`,`hidden`,`order`,`menu_type`,`parent_id`,`perms`,`noCache`,`breadcrumb`,`affix`,`noTagsView`,`canTo`,`alwaysShow`,`create_datetime`,`update_datetime`,`delete_datetime`,`is_delete`)
 VALUES
 (9001,'数据管理','ep:files','/deal/data/materials','#','/deal/data',0,0,10,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
-(9002,'乙方作战配置','material-symbols:engineering','/deal/vendor/role-profiles','#','/deal/vendor',0,0,20,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
-(9003,'甲方对抗配置','material-symbols:psychology','/deal/buyer/profile-templates','#','/deal/buyer',0,0,30,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
+(9002,'乙方作战配置','material-symbols:engineering','/deal/vendor/profile-settings','#','/deal/vendor',0,0,20,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
+(9003,'甲方对抗配置','material-symbols:psychology','/deal/buyer/profile-settings','#','/deal/buyer',0,0,30,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9004,'Agent 角色配置','carbon:bot','/deal/agent-config/model-providers','#','/deal/agent-config',0,0,40,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9005,'对抗工作台','fluent:board-20-filled',NULL,'views/DealWarRoom/Workbench/Workbench','/deal/workbench',0,0,50,'1',NULL,'deal:workbench:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
@@ -27,21 +27,9 @@ VALUES
 (9013,'向量库管理',NULL,NULL,'views/DealWarRoom/Data/VectorStore','vector-store',0,0,40,'1',9001,'deal:data:vector-store:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9014,'数据清洗规则',NULL,NULL,'views/DealWarRoom/Data/CleaningRule','cleaning-rules',0,0,50,'1',9001,'deal:data:cleaning-rule:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
-(9020,'乙方角色画像',NULL,NULL,'views/DealWarRoom/VendorConfig/RoleProfile','role-profiles',0,0,10,'1',9002,'deal:vendor:role-profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9021,'技术能力配置',NULL,NULL,'views/DealWarRoom/VendorConfig/TechnicalCapability','technical-capabilities',0,0,20,'1',9002,'deal:vendor:technical-capability:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9022,'交付能力配置',NULL,NULL,'views/DealWarRoom/VendorConfig/DeliveryCapability','delivery-capabilities',0,0,30,'1',9002,'deal:vendor:delivery-capability:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9023,'成本报价模型',NULL,NULL,'views/DealWarRoom/VendorConfig/CostPricingModel','cost-pricing-models',0,0,40,'1',9002,'deal:vendor:cost-pricing:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9024,'法务红线配置',NULL,NULL,'views/DealWarRoom/VendorConfig/LegalRedline','legal-redlines',0,0,50,'1',9002,'deal:vendor:legal-redline:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9025,'销售让步策略',NULL,NULL,'views/DealWarRoom/VendorConfig/SalesConcession','sales-concessions',0,0,60,'1',9002,'deal:vendor:sales-concession:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9026,'总经理决策偏好',NULL,NULL,'views/DealWarRoom/VendorConfig/ExecutivePreference','executive-preferences',0,0,70,'1',9002,'deal:vendor:executive-preference:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9020,'乙方画像配置',NULL,NULL,'views/DealWarRoom/VendorConfig/OperationSettings','profile-settings',0,0,10,'1',9002,'deal:vendor:profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
-(9030,'甲方画像模板',NULL,NULL,'views/DealWarRoom/BuyerConfig/ProfileTemplate','profile-templates',0,0,10,'1',9003,'deal:buyer:profile-template:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9031,'压价策略配置',NULL,NULL,'views/DealWarRoom/BuyerConfig/PricePressure','price-pressure-strategies',0,0,20,'1',9003,'deal:buyer:price-pressure:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9032,'压周期策略配置',NULL,NULL,'views/DealWarRoom/BuyerConfig/SchedulePressure','schedule-pressure-strategies',0,0,30,'1',9003,'deal:buyer:schedule-pressure:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9033,'扩范围策略配置',NULL,NULL,'views/DealWarRoom/BuyerConfig/ScopeExpansion','scope-expansion-strategies',0,0,40,'1',9003,'deal:buyer:scope-expansion:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9034,'验收施压策略',NULL,NULL,'views/DealWarRoom/BuyerConfig/AcceptancePressure','acceptance-pressure-strategies',0,0,50,'1',9003,'deal:buyer:acceptance-pressure:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9035,'付款施压策略',NULL,NULL,'views/DealWarRoom/BuyerConfig/PaymentPressure','payment-pressure-strategies',0,0,60,'1',9003,'deal:buyer:payment-pressure:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9036,'质疑话术库',NULL,NULL,'views/DealWarRoom/BuyerConfig/ChallengeScript','challenge-scripts',0,0,70,'1',9003,'deal:buyer:challenge-script:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9030,'甲方画像配置',NULL,NULL,'views/DealWarRoom/BuyerConfig/OperationSettings','profile-settings',0,0,10,'1',9003,'deal:buyer:profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
 (9041,'模型与密钥',NULL,NULL,'views/DealWarRoom/AgentConfig/ModelProvider','model-providers',0,0,10,'1',9004,'deal:agent-config:model-provider:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9042,'能力编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/CapabilityCenter','capabilities',0,0,20,'1',9004,'deal:agent-config:capability:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),

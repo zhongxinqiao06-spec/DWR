@@ -8,335 +8,365 @@ from typing import Any
 from sqlalchemy import false, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.deal.buyer_config import models as buyer_models
+from apps.deal.agent_config import models as agent_models
 from apps.deal.common.services import DealCrudService
-from apps.deal.vendor_config import models as vendor_models
+from apps.deal.data import models as data_models
+from apps.deal.workbench import models as workbench_models
 
 
 class DealRuntimeConfigContextService:
-    """Build compact business configuration context for Agent runtime and previews."""
+    """Build profile-scoped business context for Agent runtime and MCP/RAG."""
 
-    vendor_resource_map = {
-        "role_profiles": vendor_models.DealVendorRoleProfile,
-        "technical_capabilities": vendor_models.DealTechnicalCapability,
-        "delivery_capabilities": vendor_models.DealDeliveryCapability,
-        "cost_pricing_models": vendor_models.DealCostPricingModel,
-        "legal_redlines": vendor_models.DealLegalRedline,
-        "sales_concessions": vendor_models.DealSalesConcessionStrategy,
-        "executive_preferences": vendor_models.DealExecutiveDecisionPreference,
-    }
-
-    buyer_resource_map = {
-        "profile_templates": buyer_models.DealBuyerProfileTemplate,
-        "price_pressure_strategies": buyer_models.DealPricePressureStrategy,
-        "schedule_pressure_strategies": buyer_models.DealSchedulePressureStrategy,
-        "scope_expansion_strategies": buyer_models.DealScopeExpansionStrategy,
-        "acceptance_pressure_strategies": buyer_models.DealAcceptancePressureStrategy,
-        "payment_pressure_strategies": buyer_models.DealPaymentPressureStrategy,
-        "challenge_scripts": buyer_models.DealChallengeScript,
+    data_resource_map: dict[str, dict[str, Any]] = {
+        "project_material": {
+            "model": data_models.DealProjectMaterial,
+            "table": "deal_project_material",
+            "label": "项目材料",
+            "name_fields": ["title", "material_type"],
+            "summary_fields": ["summary", "source_url", "file_url"],
+        },
+        "crawler_result": {
+            "model": data_models.DealCrawlerResult,
+            "table": "deal_crawler_result",
+            "label": "爬虫结果",
+            "name_fields": ["title", "url"],
+            "summary_fields": ["summary", "url"],
+        },
+        "history_project": {
+            "model": data_models.DealHistoryProject,
+            "table": "deal_history_project",
+            "label": "历史项目",
+            "name_fields": ["project_name"],
+            "summary_fields": ["review_summary", "result"],
+        },
+        "vector_collection": {
+            "model": data_models.DealVectorCollection,
+            "table": "deal_vector_collection",
+            "label": "向量集合",
+            "name_fields": ["name", "code"],
+            "summary_fields": ["description", "storage_backend"],
+        },
+        "cleaning_rule": {
+            "model": data_models.DealDataCleaningRule,
+            "table": "deal_data_cleaning_rule",
+            "label": "清洗规则",
+            "name_fields": ["rule_name", "rule_type"],
+            "summary_fields": ["description", "target_type"],
+        },
     }
 
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def build_for_scenario(self, scenario: str) -> dict[str, Any]:
+    async def build_for_scenario(
+        self,
+        scenario: str,
+        camp_profile_id: int | None = None,
+        project_id: int | None = None,
+        agent: Any | None = None,
+    ) -> dict[str, Any]:
         if scenario == "pressure_test":
-            return await self.build_buyer_context()
+            return await self.build_camp_context("buyer", "pressure_test", camp_profile_id, agent)
         if scenario == "vendor_assessment":
-            return await self.build_vendor_context()
+            return await self.build_camp_context("vendor", "vendor_assessment", camp_profile_id, agent)
+        return await self.build_review_context(project_id)
+
+    async def build_camp_context(
+        self,
+        camp: str,
+        scenario: str,
+        camp_profile_id: int | None = None,
+        agent: Any | None = None,
+    ) -> dict[str, Any]:
+        profile, binding = await self._resolve_camp_profile(camp, camp_profile_id)
+        data_scope = await self._data_scope(profile.id) if profile else []
+        role_profile = await self._role_profile(profile.id, camp, agent) if profile else None
+        vector_collection_ids = [
+            int(item["source_id"])
+            for item in data_scope
+            if item.get("source_type") == "vector_collection" and item.get("enabled") == 1
+        ]
+        applied_refs = self._data_scope_refs(data_scope)
+        role_summary = self.serialize(role_profile) if role_profile else None
+        profile_payload = self.serialize(profile) if profile else None
+        return {
+            "camp": camp,
+            "scenario": scenario,
+            "mode": "camp_profile" if profile else "missing_camp_profile",
+            "camp_profile": profile_payload,
+            "operation_profile": None,
+            "orchestration_binding": self.serialize(binding) if binding else None,
+            "role_profile": role_summary,
+            "camp_profile_id": profile.id if profile else None,
+            "role_profile_id": role_profile.id if role_profile else None,
+            "data_scope": data_scope,
+            "vector_collection_ids": vector_collection_ids,
+            "resources": {"data_scope": data_scope, "role_profile": role_summary, "camp_profile": profile_payload},
+            "summary": {
+                "camp": camp,
+                "camp_profile_id": profile.id if profile else None,
+                "camp_profile_name": profile.profile_name if profile else None,
+                "role_profile_id": role_profile.id if role_profile else None,
+                "role_name": role_profile.role_name if role_profile else None,
+                "data_scope_count": len(data_scope),
+                "vector_collection_count": len(vector_collection_ids),
+                "message": "运行时只读取画像配置授权的数据范围，并按 Agent 角色匹配角色画像。",
+            },
+            "applied_rules_preview": [
+                f"{item.get('source_label')}: {item.get('source_name')}" for item in data_scope[:12]
+            ],
+            "applied_config_refs": applied_refs,
+            "agent_consumers": [],
+            "completeness": {
+                "score": 100 if profile and role_profile else 60 if profile else 0,
+                "items": [
+                    {"label": "整体画像", "status": "ready" if profile else "missing"},
+                    {"label": "角色画像", "status": "ready" if role_profile else "missing"},
+                    {"label": "数据范围", "status": "ready" if data_scope else "partial"},
+                ],
+            },
+            "radar_metrics": [],
+        }
+
+    async def build_review_context(self, project_id: int | None = None) -> dict[str, Any]:
+        refs = await self._runtime_history_config_refs(project_id) if project_id else []
         return {
             "camp": "review",
-            "scenario": scenario,
-            "summary": {"message": "裁判复盘场景沿用运行过程、乙方和甲方输出作为主要上下文。"},
+            "scenario": "decision_report",
+            "mode": "runtime_history",
+            "camp_profile": None,
+            "operation_profile": None,
+            "role_profile": None,
+            "summary": {
+                "message": "裁判复盘读取运行过程、甲方输出、乙方输出和用户审批记录。",
+                "project_id": project_id,
+                "applied_config_ref_count": len(refs),
+            },
             "radar_metrics": [],
             "completeness": {"score": 100, "items": []},
             "resources": {},
-            "applied_rules_preview": [],
-            "applied_config_refs": [],
-        }
-
-    async def build_vendor_context(self) -> dict[str, Any]:
-        resources = {
-            name: await self._active_rows(model)
-            for name, model in self.vendor_resource_map.items()
-        }
-        completeness_items = [
-            self._completion_item("角色画像", resources["role_profiles"], 6),
-            self._completion_item("技术能力", resources["technical_capabilities"], 1),
-            self._completion_item("交付能力", resources["delivery_capabilities"], 1),
-            self._completion_item("成本报价", resources["cost_pricing_models"], 1),
-            self._completion_item("法务红线", resources["legal_redlines"], 3),
-            self._completion_item("销售让步", resources["sales_concessions"], 2),
-            self._completion_item("决策偏好", resources["executive_preferences"], 1),
-        ]
-        radar_metrics = [
-            {"label": "画像完整度", "value": self._completion_score(resources["role_profiles"], 6)},
-            {"label": "技术能力", "value": self._technical_score(resources["technical_capabilities"])},
-            {"label": "交付产能", "value": self._delivery_score(resources["delivery_capabilities"])},
-            {"label": "报价底线", "value": self._pricing_score(resources["cost_pricing_models"])},
-            {"label": "红线强度", "value": self._legal_score(resources["legal_redlines"])},
-            {"label": "让步策略", "value": self._completion_score(resources["sales_concessions"], 2)},
-        ]
-        applied_refs = self._vendor_config_refs(resources)
-        return {
-            "camp": "vendor",
-            "scenario": "vendor_assessment",
-            "summary": {
-                "profile_count": len(resources["role_profiles"]),
-                "capability_count": len(resources["technical_capabilities"]) + len(resources["delivery_capabilities"]),
-                "redline_count": len(resources["legal_redlines"]),
-                "concession_count": len(resources["sales_concessions"]),
-                "primary_rule": "模型应优先采纳乙方成本、交付、法务红线和总经理偏好；硬红线高于成交概率。",
-            },
-            "radar_metrics": radar_metrics,
-            "completeness": {
-                "score": self._average([item["score"] for item in completeness_items]),
-                "items": completeness_items,
-            },
-            "resources": resources,
+            "data_scope": [],
+            "vector_collection_ids": [],
+            "agent_consumers": [],
             "applied_rules_preview": [
-                *self._preview_vendor_pricing(resources["cost_pricing_models"]),
-                *self._preview_vendor_legal(resources["legal_redlines"]),
-                *self._preview_vendor_concessions(resources["sales_concessions"]),
-            ][:12],
-            "applied_config_refs": applied_refs,
+                f"{ref.get('name') or ref.get('resource_key') or ref.get('resource')}: {ref.get('reason') or 'runtime history'}"
+                for ref in refs[:12]
+            ],
+            "applied_config_refs": refs,
         }
 
-    async def build_buyer_context(self) -> dict[str, Any]:
-        resources = {
-            name: await self._active_rows(model)
-            for name, model in self.buyer_resource_map.items()
-        }
-        completeness_items = [
-            self._completion_item("甲方画像", resources["profile_templates"], 1),
-            self._completion_item("压价策略", resources["price_pressure_strategies"], 1),
-            self._completion_item("压周期策略", resources["schedule_pressure_strategies"], 1),
-            self._completion_item("扩范围策略", resources["scope_expansion_strategies"], 1),
-            self._completion_item("验收施压", resources["acceptance_pressure_strategies"], 1),
-            self._completion_item("付款施压", resources["payment_pressure_strategies"], 1),
-            self._completion_item("质疑话术", resources["challenge_scripts"], 2),
+    async def _resolve_camp_profile(
+        self,
+        camp: str,
+        camp_profile_id: int | None = None,
+    ) -> tuple[agent_models.DealCampProfile | None, agent_models.DealAgentOrchestrationBinding | None]:
+        binding = None
+        if not camp_profile_id:
+            binding = await self.db.scalar(
+                select(agent_models.DealAgentOrchestrationBinding)
+                .where(
+                    agent_models.DealAgentOrchestrationBinding.is_delete == false(),
+                    agent_models.DealAgentOrchestrationBinding.status == 1,
+                    agent_models.DealAgentOrchestrationBinding.enabled == 1,
+                    agent_models.DealAgentOrchestrationBinding.camp == camp,
+                )
+                .order_by(
+                    agent_models.DealAgentOrchestrationBinding.sort.asc(),
+                    agent_models.DealAgentOrchestrationBinding.id.asc(),
+                )
+                .limit(1)
+            )
+            camp_profile_id = binding.camp_profile_id if binding else None
+
+        if camp_profile_id:
+            profile = await self.db.get(agent_models.DealCampProfile, int(camp_profile_id))
+            if profile and not profile.is_delete and profile.status == 1 and profile.enabled == 1 and profile.camp == camp:
+                return profile, binding
+
+        profile = await self.db.scalar(
+            select(agent_models.DealCampProfile)
+            .where(
+                agent_models.DealCampProfile.is_delete == false(),
+                agent_models.DealCampProfile.status == 1,
+                agent_models.DealCampProfile.enabled == 1,
+                agent_models.DealCampProfile.camp == camp,
+            )
+            .order_by(agent_models.DealCampProfile.sort.asc(), agent_models.DealCampProfile.id.asc())
+            .limit(1)
+        )
+        return profile, binding
+
+    async def _data_scope(self, profile_id: int) -> list[dict[str, Any]]:
+        rows = (
+            await self.db.scalars(
+                select(agent_models.DealCampProfileDataScope)
+                .where(
+                    agent_models.DealCampProfileDataScope.is_delete == false(),
+                    agent_models.DealCampProfileDataScope.status == 1,
+                    agent_models.DealCampProfileDataScope.enabled == 1,
+                    agent_models.DealCampProfileDataScope.profile_id == profile_id,
+                )
+                .order_by(
+                    agent_models.DealCampProfileDataScope.sort.asc(),
+                    agent_models.DealCampProfileDataScope.id.asc(),
+                )
+            )
+        ).all()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            item = self.serialize(row)
+            meta = self.data_resource_map.get(row.source_type)
+            if meta:
+                record = await self.db.get(meta["model"], row.source_id)
+                if record is not None and not record.is_delete:
+                    record_data = self.serialize(record)
+                    item.update(
+                        {
+                            "source_label": meta["label"],
+                            "source_table": meta["table"],
+                            "source_name": self._first_value(record_data, meta["name_fields"]),
+                            "source_summary": self._first_value(record_data, meta["summary_fields"]),
+                            "record": record_data,
+                        }
+                    )
+            result.append(item)
+        return result
+
+    async def _role_profile(
+        self,
+        profile_id: int,
+        camp: str,
+        agent: Any | None = None,
+    ) -> agent_models.DealRoleProfileSnapshot | None:
+        role_code = self._role_code(camp, agent)
+        candidates = [role_code] if role_code else []
+        if camp == "vendor":
+            candidates.append("executive" if getattr(agent, "is_primary", 0) == 1 else "technical")
+        elif camp == "buyer":
+            candidates.append("executive" if getattr(agent, "is_primary", 0) == 1 else "procurement")
+        for code in [item for index, item in enumerate(candidates) if item and item not in candidates[:index]]:
+            row = await self.db.scalar(
+                select(agent_models.DealRoleProfileSnapshot)
+                .where(
+                    agent_models.DealRoleProfileSnapshot.is_delete == false(),
+                    agent_models.DealRoleProfileSnapshot.status == 1,
+                    agent_models.DealRoleProfileSnapshot.enabled == 1,
+                    agent_models.DealRoleProfileSnapshot.profile_id == profile_id,
+                    agent_models.DealRoleProfileSnapshot.camp == camp,
+                    agent_models.DealRoleProfileSnapshot.role_code == code,
+                )
+                .limit(1)
+            )
+            if row:
+                return row
+        return await self.db.scalar(
+            select(agent_models.DealRoleProfileSnapshot)
+            .where(
+                agent_models.DealRoleProfileSnapshot.is_delete == false(),
+                agent_models.DealRoleProfileSnapshot.status == 1,
+                agent_models.DealRoleProfileSnapshot.enabled == 1,
+                agent_models.DealRoleProfileSnapshot.profile_id == profile_id,
+                agent_models.DealRoleProfileSnapshot.camp == camp,
+            )
+            .order_by(agent_models.DealRoleProfileSnapshot.sort.asc(), agent_models.DealRoleProfileSnapshot.id.asc())
+            .limit(1)
+        )
+
+    @staticmethod
+    def _role_code(camp: str, agent: Any | None = None) -> str | None:
+        if not agent:
+            return None
+        if camp == "vendor":
+            return getattr(agent, "advisor_type", None) or (getattr(agent, "agent_payload", {}) or {}).get("advisor_type")
+        payload = getattr(agent, "agent_payload", {}) or {}
+        name = str(getattr(agent, "agent_name", "") or payload.get("agent_name") or "")
+        if getattr(agent, "is_primary", 0) == 1 or any(token in name for token in ["总经理", "决策", "主 Agent"]):
+            return "executive"
+        if any(token in name for token in ["技术", "IT"]):
+            return "technical"
+        if "财务" in name or "预算" in name:
+            return "finance"
+        if "业务" in name:
+            return "business"
+        return "procurement"
+
+    @staticmethod
+    def _data_scope_refs(data_scope: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "resource_key": item.get("source_type"),
+                "id": item.get("source_id"),
+                "name": item.get("source_name"),
+                "reason": "阵营画像授权数据源",
+            }
+            for item in data_scope
         ]
-        radar_metrics = [
-            {"label": "画像完整度", "value": self._completion_score(resources["profile_templates"], 1)},
-            {"label": "压价强度", "value": self._buyer_price_score(resources["price_pressure_strategies"])},
-            {"label": "周期压力", "value": self._buyer_schedule_score(resources["schedule_pressure_strategies"])},
-            {"label": "范围扩张", "value": self._completion_score(resources["scope_expansion_strategies"], 1)},
-            {"label": "验收压力", "value": self._completion_score(resources["acceptance_pressure_strategies"], 1)},
-            {"label": "付款压力", "value": self._buyer_payment_score(resources["payment_pressure_strategies"])},
-        ]
-        applied_refs = self._buyer_config_refs(resources)
-        return {
-            "camp": "buyer",
-            "scenario": "pressure_test",
-            "summary": {
-                "profile_count": len(resources["profile_templates"]),
-                "pressure_strategy_count": sum(
-                    len(resources[key])
-                    for key in [
-                        "price_pressure_strategies",
-                        "schedule_pressure_strategies",
-                        "scope_expansion_strategies",
-                        "acceptance_pressure_strategies",
-                        "payment_pressure_strategies",
-                    ]
-                ),
-                "challenge_script_count": len(resources["challenge_scripts"]),
-                "primary_rule": "模型应按甲方画像和施压策略生成真实对抗动作，同时保留乙方反制提示供复盘使用。",
-            },
-            "radar_metrics": radar_metrics,
-            "completeness": {
-                "score": self._average([item["score"] for item in completeness_items]),
-                "items": completeness_items,
-            },
-            "resources": resources,
-            "applied_rules_preview": [
-                *self._preview_buyer_price(resources["price_pressure_strategies"]),
-                *self._preview_buyer_schedule(resources["schedule_pressure_strategies"]),
-                *self._preview_buyer_scope(resources["scope_expansion_strategies"]),
-                *self._preview_buyer_payment(resources["payment_pressure_strategies"]),
-                *self._preview_buyer_challenges(resources["challenge_scripts"]),
-            ][:12],
-            "applied_config_refs": applied_refs,
-        }
 
-    async def _active_rows(self, model: type[Any]) -> list[dict[str, Any]]:
-        sql = select(model).where(model.is_delete == false(), model.status == 1)
-        if "enabled" in DealCrudService.columns(model):
-            sql = sql.where(model.enabled == 1)
-        rows = (await self.db.scalars(sql.order_by(model.sort.asc(), model.id.asc()).limit(200))).all()
-        return [DealCrudService.serialize(row) for row in rows]
-
-    @staticmethod
-    def _completion_item(label: str, rows: list[dict[str, Any]], expected: int) -> dict[str, Any]:
-        count = len(rows)
-        score = DealRuntimeConfigContextService._completion_score(rows, expected)
-        return {
-            "label": label,
-            "count": count,
-            "expected": expected,
-            "score": score,
-            "status": "ready" if score >= 100 else "partial" if score > 0 else "missing",
-        }
-
-    @staticmethod
-    def _completion_score(rows: list[dict[str, Any]], expected: int) -> int:
-        if expected <= 0:
-            return 100
-        return min(100, int(round(len(rows) / expected * 100)))
-
-    @staticmethod
-    def _average(values: list[int]) -> int:
-        if not values:
-            return 0
-        return int(round(sum(values) / len(values)))
-
-    @staticmethod
-    def _first(rows: list[dict[str, Any]]) -> dict[str, Any]:
-        return rows[0] if rows else {}
-
-    @staticmethod
-    def _technical_score(rows: list[dict[str, Any]]) -> int:
-        if not rows:
-            return 0
-        level = str(DealRuntimeConfigContextService._first(rows).get("level") or "").lower()
-        if level in {"strong", "advanced", "high"}:
-            return 92
-        if level in {"medium", "normal"}:
-            return 72
-        return 82
-
-    @staticmethod
-    def _delivery_score(rows: list[dict[str, Any]]) -> int:
-        if not rows:
-            return 0
-        row = DealRuntimeConfigContextService._first(rows)
-        people = int(row.get("available_people") or 0)
-        cycle = int(row.get("standard_cycle_days") or 0)
-        people_score = min(50, people * 8)
-        cycle_score = 42 if cycle and cycle <= 75 else 34 if cycle and cycle <= 100 else 24
-        return min(100, people_score + cycle_score)
-
-    @staticmethod
-    def _pricing_score(rows: list[dict[str, Any]]) -> int:
-        if not rows:
-            return 0
-        row = DealRuntimeConfigContextService._first(rows)
-        margin = float(row.get("min_margin_rate") or 0)
-        risk_factor = float(row.get("risk_factor") or 1)
-        return min(100, int(round(55 + margin * 100 + max(0, risk_factor - 1) * 60)))
-
-    @staticmethod
-    def _legal_score(rows: list[dict[str, Any]]) -> int:
-        if not rows:
-            return 0
-        hard_count = len([row for row in rows if row.get("severity") == "hard" or row.get("must_escalate") == 1])
-        return min(100, 55 + hard_count * 15 + min(15, len(rows) * 3))
-
-    @staticmethod
-    def _buyer_price_score(rows: list[dict[str, Any]]) -> int:
-        if not rows:
-            return 0
-        max_discount = max(float(row.get("target_discount_rate") or 0) for row in rows)
-        return min(100, int(round(60 + max_discount * 180)))
-
-    @staticmethod
-    def _buyer_schedule_score(rows: list[dict[str, Any]]) -> int:
-        if not rows:
-            return 0
-        target_days = min(int(row.get("target_days") or 120) for row in rows)
-        if target_days <= 60:
-            return 92
-        if target_days <= 90:
-            return 78
-        return 62
-
-    @staticmethod
-    def _buyer_payment_score(rows: list[dict[str, Any]]) -> int:
-        if not rows:
-            return 0
-        max_tail_days = max(int(row.get("target_days") or 0) for row in rows)
-        max_tail_rate = max(float(row.get("tail_payment_rate") or 0) for row in rows)
-        return min(100, int(round(50 + min(30, max_tail_days / 4) + max_tail_rate * 40)))
-
-    @staticmethod
-    def _ref(resource: str, row: dict[str, Any], name_fields: list[str], reason: str) -> dict[str, Any]:
-        name = next((row.get(field) for field in name_fields if row.get(field)), None) or f"#{row.get('id')}"
-        return {"resource": resource, "id": row.get("id"), "name": name, "reason": reason}
-
-    def _vendor_config_refs(self, resources: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    async def _runtime_history_config_refs(self, project_id: int) -> list[dict[str, Any]]:
         refs: list[dict[str, Any]] = []
-        refs.extend(self._ref("deal_vendor_role_profile", row, ["role_name", "role_type"], "匹配乙方顾问角色画像") for row in resources["role_profiles"])
-        refs.extend(self._ref("deal_technical_capability", row, ["capability_name"], "约束技术可承接范围") for row in resources["technical_capabilities"])
-        refs.extend(self._ref("deal_delivery_capability", row, ["team_type"], "约束周期、产能和验收路径") for row in resources["delivery_capabilities"])
-        refs.extend(self._ref("deal_cost_pricing_model", row, ["model_name"], "计算成本、报价底线和毛利") for row in resources["cost_pricing_models"])
-        refs.extend(self._ref("deal_legal_redline", row, ["redline_name"], "硬红线和升级条件") for row in resources["legal_redlines"])
-        refs.extend(self._ref("deal_sales_concession_strategy", row, ["strategy_name"], "让步必须绑定交换条件") for row in resources["sales_concessions"])
-        refs.extend(self._ref("deal_executive_decision_preference", row, ["preference_name"], "总经理最终决策权重") for row in resources["executive_preferences"])
-        return refs
+        tasks = (
+            await self.db.scalars(
+                select(workbench_models.DealAgentRunTask)
+                .where(
+                    workbench_models.DealAgentRunTask.is_delete == false(),
+                    workbench_models.DealAgentRunTask.project_id == project_id,
+                    workbench_models.DealAgentRunTask.task_status == "succeeded",
+                    workbench_models.DealAgentRunTask.scenario.in_(["pressure_test", "vendor_assessment"]),
+                )
+                .order_by(workbench_models.DealAgentRunTask.id.desc())
+                .limit(30)
+            )
+        ).all()
+        for task in tasks:
+            refs.extend(self._refs_from_payload(task.final_output_json))
 
-    def _buyer_config_refs(self, resources: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
-        refs: list[dict[str, Any]] = []
-        refs.extend(self._ref("deal_buyer_profile_template", row, ["template_name"], "甲方采购画像和决策链") for row in resources["profile_templates"])
-        refs.extend(self._ref("deal_price_pressure_strategy", row, ["strategy_name"], "压价目标与话术") for row in resources["price_pressure_strategies"])
-        refs.extend(self._ref("deal_schedule_pressure_strategy", row, ["strategy_name"], "压周期目标和风险") for row in resources["schedule_pressure_strategies"])
-        refs.extend(self._ref("deal_scope_expansion_strategy", row, ["strategy_name"], "扩范围动作和边界冲突") for row in resources["scope_expansion_strategies"])
-        refs.extend(self._ref("deal_acceptance_pressure_strategy", row, ["strategy_name"], "验收施压动作") for row in resources["acceptance_pressure_strategies"])
-        refs.extend(self._ref("deal_payment_pressure_strategy", row, ["strategy_name"], "付款账期和尾款压力") for row in resources["payment_pressure_strategies"])
-        refs.extend(self._ref("deal_challenge_script", row, ["challenge_type", "question_text"], "质疑话术和甲方意图") for row in resources["challenge_scripts"])
-        return refs
+        rounds = (
+            await self.db.scalars(
+                select(workbench_models.DealConfrontationRound)
+                .where(
+                    workbench_models.DealConfrontationRound.is_delete == false(),
+                    workbench_models.DealConfrontationRound.project_id == project_id,
+                )
+                .order_by(
+                    workbench_models.DealConfrontationRound.round_no.desc(),
+                    workbench_models.DealConfrontationRound.id.desc(),
+                )
+                .limit(30)
+            )
+        ).all()
+        for row in rounds:
+            refs.extend(self._refs_from_payload(row.advisor_suggestion_json))
 
-    @staticmethod
-    def _preview_vendor_pricing(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"报价模型「{row.get('model_name')}」要求最低毛利 {float(row.get('min_margin_rate') or 0):.0%}，风险系数 {row.get('risk_factor') or '-'}。"
-            for row in rows[:3]
-        ]
-
-    @staticmethod
-    def _preview_vendor_legal(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"{'硬红线' if row.get('severity') == 'hard' or row.get('must_escalate') == 1 else '软红线'}「{row.get('redline_name')}」命中时需按交换条件处理。"
-            for row in rows[:5]
-        ]
-
-    @staticmethod
-    def _preview_vendor_concessions(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"让步策略「{row.get('strategy_name')}」适用于{row.get('scenario') or '通用场景'}，审批层级 {row.get('approval_level') or '未设置'}。"
-            for row in rows[:4]
-        ]
+        return self._dedupe_config_refs(refs)[:50]
 
     @staticmethod
-    def _preview_buyer_price(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"压价策略「{row.get('strategy_name')}」目标降幅 {float(row.get('target_discount_rate') or 0):.0%}。"
-            for row in rows[:3]
-        ]
+    def _refs_from_payload(payload: Any) -> list[dict[str, Any]]:
+        if not isinstance(payload, dict):
+            return []
+        refs = payload.get("applied_config_refs") or []
+        return [ref for ref in refs if isinstance(ref, dict)]
 
     @staticmethod
-    def _preview_buyer_schedule(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"压周期策略「{row.get('strategy_name')}」目标 {row.get('target_days') or '-'} 天。"
-            for row in rows[:3]
-        ]
+    def _dedupe_config_refs(refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        seen: set[tuple[str, Any]] = set()
+        result: list[dict[str, Any]] = []
+        for ref in refs:
+            resource_key = str(ref.get("resource_key") or ref.get("resource") or "")
+            key = (resource_key, ref.get("id"))
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(ref)
+        return result
 
     @staticmethod
-    def _preview_buyer_scope(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"扩范围策略「{row.get('strategy_name')}」会制造边界冲突：{row.get('boundary_conflict_hint') or '未填写'}"
-            for row in rows[:3]
-        ]
+    def serialize(obj: Any) -> dict[str, Any]:
+        return DealCrudService.serialize(obj)
 
     @staticmethod
-    def _preview_buyer_payment(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"付款施压「{row.get('strategy_name')}」目标账期 {row.get('target_days') or '-'} 天，尾款 {float(row.get('tail_payment_rate') or 0):.0%}。"
-            for row in rows[:3]
-        ]
+    def serialize_profile(profile: agent_models.DealCampProfile | None) -> dict[str, Any] | None:
+        return DealCrudService.serialize(profile) if profile else None
 
     @staticmethod
-    def _preview_buyer_challenges(rows: list[dict[str, Any]]) -> list[str]:
-        return [
-            f"质疑话术「{row.get('challenge_type')}」风险等级 {row.get('risk_level') or '未设置'}。"
-            for row in rows[:4]
-        ]
+    def _first_value(row: dict[str, Any], fields: list[str]) -> Any:
+        return next((row.get(field) for field in fields if row.get(field)), None)

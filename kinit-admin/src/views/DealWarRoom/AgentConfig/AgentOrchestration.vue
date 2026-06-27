@@ -111,6 +111,7 @@ const riskFieldOptions = [
 const loading = ref(false)
 const saveLoading = ref(false)
 const profileSaveLoading = ref(false)
+const profileBindingLoading = ref(false)
 const runtimeBindingLoading = ref(false)
 const primaryAgentLoading = ref(false)
 const modelDeploymentBindingLoading = ref(false)
@@ -141,6 +142,9 @@ const options = ref<any>({
   skillDags: [],
   ragProfiles: [],
   mcpPolicies: [],
+  campProfiles: [],
+  roleProfiles: [],
+  orchestrationBindings: [],
   orchestrationHealth: {
     vendor: { valid: false, primaryAgent: null, primaryCount: 0 },
     buyer: { valid: false, primaryAgent: null, primaryCount: 0 }
@@ -150,6 +154,10 @@ const options = ref<any>({
 const agentForm = reactive<Record<string, any>>({})
 const profileForm = reactive<Record<string, any>>({})
 const optionForm = reactive<Record<string, any>>({})
+const selectedCampProfileIds = reactive<Record<string, number | undefined>>({
+  vendor: undefined,
+  buyer: undefined
+})
 const optionResource = ref('')
 const optionBindField = ref('')
 
@@ -530,6 +538,19 @@ const profileOptionsForCamp = computed(() =>
   )
 )
 
+const campProfileOptions = (camp: 'vendor' | 'buyer') =>
+  (options.value.campProfiles || []).filter(
+    (item) => item.camp === camp && item.enabled === 1 && item.status === 1
+  )
+
+const activeCampProfileBinding = (camp: 'vendor' | 'buyer') =>
+  (options.value.orchestrationBindings || []).find(
+    (item) => item.camp === camp && item.enabled === 1 && item.status === 1
+  )
+
+const activeCampProfileName = (camp: 'vendor' | 'buyer') =>
+  activeCampProfileBinding(camp)?.camp_profile?.profile_name || '未绑定画像'
+
 const optionSourceRows = (field: RuntimeOptionField) =>
   field.optionSource ? options.value[field.optionSource] || [] : []
 
@@ -549,11 +570,18 @@ const modelDeploymentLabel = (deployment: any) => {
     : name
 }
 
+const syncCampProfileBindingIds = () => {
+  ;(['vendor', 'buyer'] as const).forEach((camp) => {
+    selectedCampProfileIds[camp] = activeCampProfileBinding(camp)?.camp_profile_id
+  })
+}
+
 const loadOptions = async () => {
   loading.value = true
   try {
     const res = await getDealWorkflowOptionsApi()
     options.value = res.data || options.value
+    syncCampProfileBindingIds()
     if (
       !selectedAgentId.value ||
       !activeAgents.value.some((item) => item.id === selectedAgentId.value)
@@ -570,6 +598,35 @@ const selectCamp = (camp: AgentCamp) => {
   selectedAgentId.value = undefined
 }
 
+const saveCampProfileBinding = async (camp: 'vendor' | 'buyer') => {
+  const campProfileId = selectedCampProfileIds[camp]
+  if (!campProfileId) {
+    ElMessage.warning('请选择已发布的阵营画像')
+    return
+  }
+  profileBindingLoading.value = true
+  try {
+    const current = activeCampProfileBinding(camp)
+    const payload = {
+      id: current?.id,
+      camp,
+      camp_profile_id: campProfileId,
+      enabled: 1,
+      status: 1,
+      sort: current?.sort ?? (camp === 'vendor' ? 1 : 2)
+    }
+    if (payload.id) {
+      await dealAgentConfigApi.update('orchestration-bindings', payload)
+    } else {
+      await dealAgentConfigApi.create('orchestration-bindings', payload)
+    }
+    ElMessage.success('阵营画像绑定已保存')
+    await loadOptions()
+  } finally {
+    profileBindingLoading.value = false
+  }
+}
+
 const openAgentDialog = (agent?: any) => {
   Object.keys(agentForm).forEach((key) => delete agentForm[key])
   const spec = activeSpec.value
@@ -578,8 +635,6 @@ const openAgentDialog = (agent?: any) => {
     id: base.id,
     agent_name: base.agent_name || '',
     advisor_type: base.advisor_type || '',
-    role_profile_id: base.role_profile_id,
-    buyer_profile_template_id: base.buyer_profile_template_id,
     prompt_template_id: base.prompt_template_id,
     model_param_id: base.model_param_id,
     output_schema_id: base.output_schema_id,
@@ -605,6 +660,8 @@ const saveAgent = async () => {
   try {
     const spec = activeSpec.value
     const payload: Record<string, any> = { ...agentForm }
+    delete payload.role_profile_id
+    delete payload.buyer_profile_template_id
     if (spec.camp === 'vendor') {
       delete payload.buyer_profile_template_id
       if (!payload.advisor_type) payload.advisor_type = 'general'
@@ -879,6 +936,61 @@ onMounted(loadOptions)
         </div>
       </div>
 
+      <div class="camp-profile-bindings">
+        <div class="camp-profile-binding">
+          <div>
+            <strong>乙方整体画像</strong>
+            <span>{{ activeCampProfileName('vendor') }}</span>
+          </div>
+          <ElSelect
+            v-model="selectedCampProfileIds.vendor"
+            filterable
+            clearable
+            placeholder="选择已发布乙方画像"
+          >
+            <ElOption
+              v-for="profile in campProfileOptions('vendor')"
+              :key="profile.id"
+              :label="`${profile.profile_name} / ${profile.version}`"
+              :value="profile.id"
+            />
+          </ElSelect>
+          <BaseButton
+            type="primary"
+            :loading="profileBindingLoading"
+            @click="saveCampProfileBinding('vendor')"
+          >
+            保存
+          </BaseButton>
+        </div>
+        <div class="camp-profile-binding">
+          <div>
+            <strong>甲方整体画像</strong>
+            <span>{{ activeCampProfileName('buyer') }}</span>
+          </div>
+          <ElSelect
+            v-model="selectedCampProfileIds.buyer"
+            filterable
+            clearable
+            placeholder="选择已发布甲方画像"
+          >
+            <ElOption
+              v-for="profile in campProfileOptions('buyer')"
+              :key="profile.id"
+              :label="`${profile.profile_name} / ${profile.version}`"
+              :value="profile.id"
+            />
+          </ElSelect>
+          <BaseButton
+            type="primary"
+            :loading="profileBindingLoading"
+            @click="saveCampProfileBinding('buyer')"
+          >
+            保存
+          </BaseButton>
+        </div>
+      </div>
+
       <div class="camp-switch">
         <button
           v-for="stat in campStats"
@@ -914,7 +1026,7 @@ onMounted(loadOptions)
               <div class="agent-card-top">
                 <div>
                   <h3>{{ agent.agent_name }}</h3>
-                  <p>{{ agent.advisor_type || agent.buyer_profile_template_id || agent.id }}</p>
+                  <p>{{ agent.advisor_type || agent.id }}</p>
                 </div>
                 <div class="agent-card-tags">
                   <ElTag v-if="agent.is_primary === 1" type="warning">主 Agent</ElTag>
@@ -1089,20 +1201,6 @@ onMounted(loadOptions)
           <ElOption label="总经理" value="executive" />
           <ElOption label="综合" value="general" />
         </ElSelect>
-      </ElFormItem>
-      <ElFormItem v-if="activeCamp === 'vendor'" label="乙方角色画像 ID">
-        <ElInputNumber
-          v-model="agentForm.role_profile_id"
-          class="form-full"
-          controls-position="right"
-        />
-      </ElFormItem>
-      <ElFormItem v-else-if="activeCamp === 'buyer'" label="甲方画像模板 ID">
-        <ElInputNumber
-          v-model="agentForm.buyer_profile_template_id"
-          class="form-full"
-          controls-position="right"
-        />
       </ElFormItem>
       <ElFormItem label="运行配置档案">
         <ElSelect v-model="agentForm.runtime_profile_id" clearable filterable class="form-full">
@@ -1376,6 +1474,46 @@ onMounted(loadOptions)
   &.invalid {
     border-color: var(--el-color-warning-light-5);
     background: var(--el-color-warning-light-9);
+  }
+}
+
+.camp-profile-bindings {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.camp-profile-binding {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  background: #f8fafc;
+
+  strong,
+  span {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    color: var(--el-text-color-primary);
+    font-size: 13px;
+  }
+
+  span {
+    margin-top: 2px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
   }
 }
 

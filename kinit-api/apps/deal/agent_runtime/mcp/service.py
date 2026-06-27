@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.deal.agent_config import models as agent_models
 from apps.deal.agent_runtime.rag import RagService
 from apps.deal.data import models as data_models
-from apps.deal.vendor_config import models as vendor_models
 from apps.deal.workbench import models as workbench_models
 
 
@@ -86,6 +85,7 @@ class McpToolService:
             return await RagService(self.db).search(
                 arguments.get("query") or run_context.get("query") or "",
                 profile_id=run_context.get("rag_profile_id"),
+                collection_ids=run_context.get("collection_ids"),
                 project_id=run_context.get("project_id"),
                 run_id=run_context.get("run_id"),
                 run_code=run_context.get("run_code"),
@@ -134,51 +134,69 @@ class McpToolService:
 
     async def _cost_pricing_calc(self, arguments: dict[str, Any], run_context: dict[str, Any]) -> dict[str, Any]:
         person_days = float(arguments.get("person_days") or 120)
-        model = await self.db.scalar(
-            select(vendor_models.DealCostPricingModel)
-            .where(vendor_models.DealCostPricingModel.is_delete == false(), vendor_models.DealCostPricingModel.enabled == 1)
-            .order_by(vendor_models.DealCostPricingModel.id.asc())
-            .limit(1)
-        )
-        person_day_cost = float(model.person_day_cost) if model and model.person_day_cost is not None else 3000
-        risk_factor = float(model.risk_factor) if model and model.risk_factor is not None else 1.2
-        min_margin_rate = float(model.min_margin_rate) if model and model.min_margin_rate is not None else 0.25
+        context = self._profile_context(run_context)
+        person_day_cost = float(arguments.get("person_day_cost") or 3000)
+        risk_factor = float(arguments.get("risk_factor") or 1.2)
+        min_margin_rate = float(arguments.get("min_margin_rate") or 0.25)
         cost = person_days * person_day_cost * risk_factor
         quote_floor = round(cost / max(0.01, 1 - min_margin_rate), 2)
-        return {"person_days": person_days, "cost": round(cost, 2), "quote_floor": quote_floor, "min_margin_rate": min_margin_rate}
+        return {
+            "person_days": person_days,
+            "cost": round(cost, 2),
+            "quote_floor": quote_floor,
+            "min_margin_rate": min_margin_rate,
+            "source": "camp_profile_data_scope",
+            "profile_context": context,
+        }
 
     async def _legal_redline_check(self, arguments: dict[str, Any], run_context: dict[str, Any]) -> dict[str, Any]:
-        rows = (
-            await self.db.scalars(
-                select(vendor_models.DealLegalRedline)
-                .where(vendor_models.DealLegalRedline.is_delete == false())
-                .order_by(vendor_models.DealLegalRedline.id.asc())
-                .limit(10)
-            )
-        ).all()
-        return {"redlines": [{"id": row.id, "name": row.redline_name, "type": row.redline_type, "severity": row.severity} for row in rows]}
+        text = str(arguments.get("text") or run_context.get("query") or "")
+        evidence = self._data_scope_evidence(run_context, ["法务", "合同", "责任", "付款", "验收", "范围"])
+        redlines = []
+        if any(keyword in text for keyword in ["无限责任", "源码", "尾款", "免费扩展", "验收后付款"]):
+            redlines.append({"name": "疑似高风险条款", "severity": "review", "source": "input_text"})
+        return {"redlines": redlines, "evidence": evidence, "profile_context": self._profile_context(run_context)}
 
     async def _sales_concession_match(self, arguments: dict[str, Any], run_context: dict[str, Any]) -> dict[str, Any]:
-        rows = (
-            await self.db.scalars(
-                select(vendor_models.DealSalesConcessionStrategy)
-                .where(vendor_models.DealSalesConcessionStrategy.is_delete == false())
-                .order_by(vendor_models.DealSalesConcessionStrategy.id.asc())
-                .limit(10)
-            )
-        ).all()
+        evidence = self._data_scope_evidence(run_context, ["让步", "报价", "付款", "周期", "范围", "验收"])
         return {
             "strategies": [
                 {
-                    "id": row.id,
-                    "strategy_name": row.strategy_name,
-                    "scenario": row.scenario,
-                    "concession_type": row.concession_type,
-                    "approval_level": row.approval_level,
+                    "strategy_name": "画像数据约束让步",
+                    "scenario": arguments.get("scenario") or "当前谈判",
+                    "concession_type": "conditional",
+                    "approval_level": "user_or_primary_agent",
+                    "evidence": evidence[:5],
                 }
-                for row in rows
             ]
         }
+
+    @staticmethod
+    def _profile_context(run_context: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "camp_profile_id": run_context.get("camp_profile_id"),
+            "role_profile_id": run_context.get("role_profile_id"),
+            "data_scope_count": len(run_context.get("data_scope") or []),
+        }
+
+    @staticmethod
+    def _data_scope_evidence(run_context: dict[str, Any], keywords: list[str]) -> list[dict[str, Any]]:
+        evidence: list[dict[str, Any]] = []
+        for item in run_context.get("data_scope") or []:
+            text = " ".join(
+                str(item.get(key) or "")
+                for key in ["source_name", "source_summary", "source_label", "source_type"]
+            )
+            if not keywords or any(keyword in text for keyword in keywords):
+                evidence.append(
+                    {
+                        "source_type": item.get("source_type"),
+                        "source_id": item.get("source_id"),
+                        "source_name": item.get("source_name"),
+                        "summary": item.get("source_summary"),
+                    }
+                )
+        return evidence[:10]
 
     @staticmethod
     def _as_list(value: Any) -> list[str]:
