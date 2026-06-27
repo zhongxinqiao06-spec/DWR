@@ -60,7 +60,9 @@
 
 ## 对抗工作台模块
 
-| 菜单 | 后端建议目录 | 前端建议目录 | 优先级 | 核心实体 |
+对抗工作台只有一个菜单和一个路由：`/deal/workbench`。下表是工作台页内模块和内部组件拆分，不生成独立菜单路由。
+
+| 页内模块 | 后端建议目录 | 前端建议目录 | 优先级 | 核心实体 |
 | --- | --- | --- | --- | --- |
 | 项目导入 | `workbench/project_import` | `Workbench/ProjectImport` | P0 | `OpportunityProject` |
 | 乙方初评 | `workbench/vendor_assessment` | `Workbench/VendorAssessment` | P0 | `VendorInitialAssessment` |

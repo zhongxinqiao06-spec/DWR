@@ -39,14 +39,9 @@
 | Agent 角色配置 | 工具权限配置 | `/deal/agent-config/tool-permissions` | `deal:agent-config:tool-permission:view` | P0 |
 | Agent 角色配置 | 模型参数配置 | `/deal/agent-config/model-params` | `deal:agent-config:model-param:view` | P0 |
 | Agent 角色配置 | 输出 Schema 配置 | `/deal/agent-config/output-schemas` | `deal:agent-config:output-schema:view` | P0 |
-| 对抗工作台 | 项目导入 | `/deal/workbench/project-import` | `deal:workbench:project-import:view` | P0 |
-| 对抗工作台 | 乙方初评 | `/deal/workbench/vendor-assessment` | `deal:workbench:vendor-assessment:view` | P0 |
-| 对抗工作台 | 甲方压力测试 | `/deal/workbench/pressure-test` | `deal:workbench:pressure-test:view` | P0 |
-| 对抗工作台 | 用户介入面板 | `/deal/workbench/intervention-panel` | `deal:workbench:intervention:view` | P0 |
-| 对抗工作台 | 对抗回合记录 | `/deal/workbench/round-records` | `deal:workbench:round-record:view` | P0 |
-| 对抗工作台 | 方案与底线管理 | `/deal/workbench/solution-baselines` | `deal:workbench:solution-baseline:view` | P0 |
-| 对抗工作台 | 最终沟通话术 | `/deal/workbench/final-scripts` | `deal:workbench:final-script:view` | P0 |
-| 对抗工作台 | 决策报告 | `/deal/workbench/decision-reports` | `deal:workbench:decision-report:view` | P0 |
+| 对抗工作台 | 对抗工作台 | `/deal/workbench` | `deal:workbench:view` | P0 |
+
+> 对抗工作台只作为一个独立页面进入。项目导入、乙方初评、甲方压力测试、用户介入、回合记录、方案与底线、最终话术、决策报告都作为页内步骤、标签页、锚点或抽屉承载，不再拆成独立菜单和独立路由。
 
 ## 操作权限补充
 
@@ -54,11 +49,11 @@
 
 | 操作 | 后缀 | 示例 |
 | --- | --- | --- |
-| 查看 | `view` | `deal:workbench:project-import:view` |
+| 查看 | `view` | `deal:workbench:view` |
 | 新增 | `create` | `deal:vendor:role-profile:create` |
 | 编辑 | `update` | `deal:vendor:legal-redline:update` |
 | 删除 | `delete` | `deal:buyer:challenge-script:delete` |
-| 执行 | `execute` | `deal:workbench:pressure-test:execute` |
+| 执行 | `execute` | `deal:workbench:execute` |
 
 ## 第一阶段开发顺序
 
