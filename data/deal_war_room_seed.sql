@@ -1382,6 +1382,45 @@ VALUES
 (30,'Agent 角色配置','MCP 管理','/deal/agent-config/tool-permissions','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/ToolPermission',30),
 (31,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',31);
 
+-- Normalize route permissions after Agent menu consolidation.
+DELETE FROM `deal_route_permission`;
+INSERT INTO `deal_route_permission`
+(`id`,`menu_level_1`,`menu_level_2`,`route_path`,`permission_code`,`stage`,`component_path`,`sort`)
+VALUES
+(1,'数据管理','项目材料库','/deal/data/materials','deal:data:material:view','P0','views/DealWarRoom/Data/MaterialLibrary',1),
+(2,'数据管理','爬虫数据挖掘','/deal/data/crawler-mining','deal:data:crawler-mining:view','P1','views/DealWarRoom/Data/CrawlerMining',2),
+(3,'数据管理','历史项目库','/deal/data/history-projects','deal:data:history-project:view','P0','views/DealWarRoom/Data/HistoryProject',3),
+(4,'数据管理','向量库管理','/deal/data/vector-store','deal:data:vector-store:view','P1','views/DealWarRoom/Data/VectorStore',4),
+(5,'数据管理','数据清洗规则','/deal/data/cleaning-rules','deal:data:cleaning-rule:view','P1','views/DealWarRoom/Data/CleaningRule',5),
+(6,'乙方作战配置','乙方角色画像','/deal/vendor/role-profiles','deal:vendor:role-profile:view','P0','views/DealWarRoom/VendorConfig/RoleProfile',6),
+(7,'乙方作战配置','技术能力配置','/deal/vendor/technical-capabilities','deal:vendor:technical-capability:view','P0','views/DealWarRoom/VendorConfig/TechnicalCapability',7),
+(8,'乙方作战配置','交付能力配置','/deal/vendor/delivery-capabilities','deal:vendor:delivery-capability:view','P0','views/DealWarRoom/VendorConfig/DeliveryCapability',8),
+(9,'乙方作战配置','成本报价模型','/deal/vendor/cost-pricing-models','deal:vendor:cost-pricing:view','P0','views/DealWarRoom/VendorConfig/CostPricingModel',9),
+(10,'乙方作战配置','法务红线配置','/deal/vendor/legal-redlines','deal:vendor:legal-redline:view','P0','views/DealWarRoom/VendorConfig/LegalRedline',10),
+(11,'乙方作战配置','销售让步策略','/deal/vendor/sales-concessions','deal:vendor:sales-concession:view','P0','views/DealWarRoom/VendorConfig/SalesConcession',11),
+(12,'乙方作战配置','总经理决策偏好','/deal/vendor/executive-preferences','deal:vendor:executive-preference:view','P0','views/DealWarRoom/VendorConfig/ExecutivePreference',12),
+(13,'甲方对抗配置','甲方画像模板','/deal/buyer/profile-templates','deal:buyer:profile-template:view','P0','views/DealWarRoom/BuyerConfig/ProfileTemplate',13),
+(14,'甲方对抗配置','压价策略配置','/deal/buyer/price-pressure-strategies','deal:buyer:price-pressure:view','P0','views/DealWarRoom/BuyerConfig/PricePressure',14),
+(15,'甲方对抗配置','压周期策略配置','/deal/buyer/schedule-pressure-strategies','deal:buyer:schedule-pressure:view','P0','views/DealWarRoom/BuyerConfig/SchedulePressure',15),
+(16,'甲方对抗配置','扩范围策略配置','/deal/buyer/scope-expansion-strategies','deal:buyer:scope-expansion:view','P0','views/DealWarRoom/BuyerConfig/ScopeExpansion',16),
+(17,'甲方对抗配置','验收施压策略','/deal/buyer/acceptance-pressure-strategies','deal:buyer:acceptance-pressure:view','P0','views/DealWarRoom/BuyerConfig/AcceptancePressure',17),
+(18,'甲方对抗配置','付款施压策略','/deal/buyer/payment-pressure-strategies','deal:buyer:payment-pressure:view','P0','views/DealWarRoom/BuyerConfig/PaymentPressure',18),
+(19,'甲方对抗配置','质疑话术库','/deal/buyer/challenge-scripts','deal:buyer:challenge-script:view','P0','views/DealWarRoom/BuyerConfig/ChallengeScript',19),
+(20,'Agent 角色配置','Agent 编排中心','/deal/agent-config/orchestration','deal:agent-config:orchestration:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',20),
+(21,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',21),
+(22,'Agent 角色配置','能力编排中心','/deal/agent-config/capabilities','deal:agent-config:capability:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',22),
+(23,'Agent 角色配置','乙方顾问 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:vendor-advisor:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',23),
+(24,'Agent 角色配置','甲方对抗 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:buyer-opponent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',24),
+(25,'Agent 角色配置','裁判复盘 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:review-agent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',25),
+(26,'Agent 角色配置','Runtime Profile 权限','/deal/agent-config/orchestration','deal:agent-config:runtime-profile:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',26),
+(27,'Agent 角色配置','模型参数权限','/deal/agent-config/model-providers','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
+(28,'Agent 角色配置','Prompt 权限','/deal/agent-config/capabilities','deal:agent-config:prompt:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',28),
+(29,'Agent 角色配置','输出 Schema 权限','/deal/agent-config/capabilities','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',29),
+(30,'Agent 角色配置','Skill DAG 权限','/deal/agent-config/capabilities','deal:agent-config:skill-dag:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',30),
+(31,'Agent 角色配置','RAG 调度权限','/deal/agent-config/capabilities','deal:agent-config:rag-profile:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',31),
+(32,'Agent 角色配置','MCP 管理权限','/deal/agent-config/capabilities','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',32),
+(33,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',33);
+
 INSERT INTO `deal_opportunity_project`
 (`id`,`project_name`,`customer_name`,`customer_industry`,`customer_type`,`budget_range`,`expected_amount`,`expected_cycle_days`,`project_stage`,`source_channel`,`summary`,`sort`)
 VALUES

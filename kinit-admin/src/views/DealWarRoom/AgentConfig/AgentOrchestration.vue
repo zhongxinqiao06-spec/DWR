@@ -1,116 +1,1213 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ElDescriptions, ElDescriptionsItem, ElTabPane, ElTabs, ElTag } from 'element-plus'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import {
+  ElDialog,
+  ElEmpty,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElInputNumber,
+  ElMessage,
+  ElOption,
+  ElRadioButton,
+  ElRadioGroup,
+  ElSelect,
+  ElSwitch,
+  ElTag
+} from 'element-plus'
 import { ContentWrap } from '@/components/ContentWrap'
 import { BaseButton } from '@/components/Button'
-import { getDealWorkflowOptionsApi } from '@/api/deal/agentConfig'
-import DealCrudPage from '../components/DealCrudPage.vue'
+import {
+  bindAgentRuntimeProfileApi,
+  dealAgentConfigApi,
+  getDealWorkflowOptionsApi
+} from '@/api/deal/agentConfig'
 
 defineOptions({ name: 'DealAgentOrchestration' })
 
+type AgentCamp = 'vendor' | 'buyer' | 'review'
+
+interface AgentSpec {
+  camp: AgentCamp
+  title: string
+  subtitle: string
+  resource: string
+  listKey: string
+  accent: string
+  jsonField?: string
+  jsonLabel?: string
+}
+
+type RuntimeOptionFieldType = 'text' | 'textarea' | 'json' | 'number' | 'switch' | 'select'
+
+interface RuntimeOptionField {
+  field: string
+  label: string
+  type?: RuntimeOptionFieldType
+  optionSource?: string
+  labelFields?: string[]
+  options?: Array<{ label: string; value: any }>
+}
+
+interface RuntimeOptionConfig {
+  title: string
+  resource: string
+  bindField: string
+  bindTarget?: 'runtime-profile' | 'model-param-deployment'
+  defaults: Record<string, any>
+  fields: RuntimeOptionField[]
+}
+
+const agentSpecs: Record<AgentCamp, AgentSpec> = {
+  vendor: {
+    camp: 'vendor',
+    title: '乙方顾问 Agent',
+    subtitle: '技术、交付、财务、法务、销售、总经理等多顾问协同支撑乙方用户。',
+    resource: 'vendor-advisor-agents',
+    listKey: 'vendorAgents',
+    accent: '#2563eb'
+  },
+  buyer: {
+    camp: 'buyer',
+    title: '甲方对抗 Agent',
+    subtitle: '模拟压价、压周期、扩范围、卡验收、压付款和质疑报价。',
+    resource: 'buyer-opponent-agents',
+    listKey: 'buyerAgents',
+    accent: '#dc2626',
+    jsonField: 'pressure_types_json',
+    jsonLabel: '压力类型 JSON'
+  },
+  review: {
+    camp: 'review',
+    title: '裁判复盘 Agent',
+    subtitle: '复盘利润、交付、法务、现金流、成单概率和沟通质量。',
+    resource: 'review-agents',
+    listKey: 'reviewAgents',
+    accent: '#7c3aed',
+    jsonField: 'review_dimensions_json',
+    jsonLabel: '复盘维度 JSON'
+  }
+}
+
+const campFieldOptions = [
+  { label: '乙方', value: 'vendor' },
+  { label: '甲方', value: 'buyer' },
+  { label: '裁判', value: 'review' },
+  { label: '通用', value: 'shared' }
+]
+
+const scenarioFieldOptions = [
+  { label: '通用', value: 'general' },
+  { label: '乙方初评', value: 'vendor_assessment' },
+  { label: '甲方压力测试', value: 'pressure_test' },
+  { label: '决策报告', value: 'decision_report' }
+]
+
+const riskFieldOptions = [
+  { label: '低', value: 'low' },
+  { label: '中', value: 'medium' },
+  { label: '高', value: 'high' }
+]
+
 const loading = ref(false)
-const activeTab = ref('vendor-advisor-agents')
+const saveLoading = ref(false)
+const profileSaveLoading = ref(false)
+const runtimeBindingLoading = ref(false)
+const optionSaveLoading = ref(false)
+const activeCamp = ref<AgentCamp>('vendor')
+const selectedAgentId = ref<number>()
+const selectedRuntimeProfileId = ref<number>()
+const agentDialogVisible = ref(false)
+const profileDialogVisible = ref(false)
+const optionDialogVisible = ref(false)
+const profileBindAfterSave = ref(false)
+const agentDialogTitle = ref('编辑 Agent')
+const profileDialogTitle = ref('编辑 Runtime Profile')
+const optionDialogTitle = ref('编辑运行选项')
 const options = ref<any>({
   vendorAgents: [],
   buyerAgents: [],
   reviewAgents: [],
-  runtimeProfiles: []
+  runtimeProfiles: [],
+  modelProviders: [],
+  modelApiKeys: [],
+  modelDeployments: [],
+  modelParams: [],
+  prompts: [],
+  schemas: [],
+  skillDags: [],
+  ragProfiles: [],
+  mcpPolicies: []
 })
 
-const agentGroups = computed(() => [
-  { title: '乙方顾问', items: options.value.vendorAgents || [] },
-  { title: '甲方对抗', items: options.value.buyerAgents || [] },
-  { title: '裁判复盘', items: options.value.reviewAgents || [] }
-])
+const agentForm = reactive<Record<string, any>>({})
+const profileForm = reactive<Record<string, any>>({})
+const optionForm = reactive<Record<string, any>>({})
+const optionResource = ref('')
+const optionBindField = ref('')
 
-const enabledCount = (items: any[]) =>
-  items.filter((item) => item.enabled === 1 && item.status === 1).length
+const runtimeOptionConfigs: Record<string, RuntimeOptionConfig> = {
+  'model-params': {
+    title: '模型参数',
+    resource: 'model-params',
+    bindField: 'model_param_id',
+    defaults: {
+      config_name: '',
+      model_name: '',
+      temperature: 0.3,
+      max_tokens: 2048,
+      timeout_seconds: 60,
+      retry_count: 1,
+      extra_json: '{}',
+      status: 1,
+      sort: 0
+    },
+    fields: [
+      { field: 'config_name', label: '配置名称' },
+      { field: 'model_name', label: '模型名称' },
+      {
+        field: 'model_deployment_id',
+        label: '模型部署',
+        type: 'select',
+        optionSource: 'modelDeployments',
+        labelFields: ['model_name', 'model_code']
+      },
+      { field: 'temperature', label: 'Temperature', type: 'number' },
+      { field: 'max_tokens', label: 'Max Tokens', type: 'number' },
+      { field: 'timeout_seconds', label: '超时时间', type: 'number' },
+      { field: 'retry_count', label: '重试次数', type: 'number' },
+      { field: 'extra_json', label: '扩展 JSON', type: 'json' },
+      { field: 'status', label: '状态', type: 'switch' },
+      { field: 'sort', label: '排序', type: 'number' }
+    ]
+  },
+  'model-deployments': {
+    title: '模型池',
+    resource: 'model-deployments',
+    bindField: 'model_deployment_id',
+    bindTarget: 'model-param-deployment',
+    defaults: {
+      model_code: '',
+      provider_id: undefined,
+      api_key_id: undefined,
+      model_name: '',
+      model_type: 'chat',
+      model_icon_url: '',
+      supports_stream: 1,
+      supports_tool_call: 0,
+      supports_json_mode: 0,
+      context_window: undefined,
+      status: 1,
+      sort: 0
+    },
+    fields: [
+      { field: 'model_code', label: '模型编码' },
+      {
+        field: 'provider_id',
+        label: '供应商',
+        type: 'select',
+        optionSource: 'modelProviders',
+        labelFields: ['provider_name', 'provider_code']
+      },
+      {
+        field: 'api_key_id',
+        label: 'API Key',
+        type: 'select',
+        optionSource: 'modelApiKeys',
+        labelFields: ['key_name', 'api_key_masked']
+      },
+      { field: 'model_name', label: '模型名称' },
+      { field: 'model_type', label: '模型类型' },
+      { field: 'model_icon_url', label: '模型图标 URL' },
+      { field: 'supports_stream', label: '支持流式', type: 'switch' },
+      { field: 'supports_tool_call', label: '支持工具调用', type: 'switch' },
+      { field: 'supports_json_mode', label: '支持 JSON 模式', type: 'switch' },
+      { field: 'context_window', label: '上下文窗口', type: 'number' },
+      { field: 'status', label: '状态', type: 'switch' },
+      { field: 'sort', label: '排序', type: 'number' }
+    ]
+  },
+  'prompt-templates': {
+    title: 'Prompt',
+    resource: 'prompt-templates',
+    bindField: 'prompt_template_id',
+    defaults: {
+      template_name: '',
+      template_type: 'runtime',
+      version: 'v1',
+      content: '',
+      variables_json: '{}',
+      enabled: 1,
+      status: 1,
+      sort: 0
+    },
+    fields: [
+      { field: 'template_name', label: '模板名称' },
+      { field: 'template_type', label: '模板类型' },
+      { field: 'version', label: '版本' },
+      { field: 'content', label: 'Prompt 内容', type: 'textarea' },
+      { field: 'variables_json', label: '变量 JSON', type: 'json' },
+      { field: 'enabled', label: '启用', type: 'switch' },
+      { field: 'status', label: '状态', type: 'switch' },
+      { field: 'sort', label: '排序', type: 'number' }
+    ]
+  },
+  'output-schemas': {
+    title: 'Schema',
+    resource: 'output-schemas',
+    bindField: 'output_schema_id',
+    defaults: {
+      schema_name: '',
+      schema_type: 'json',
+      version: 'v1',
+      schema_json: '{\n  "type": "object",\n  "properties": {}\n}',
+      example_json: '{}',
+      enabled: 1,
+      status: 1,
+      sort: 0
+    },
+    fields: [
+      { field: 'schema_name', label: 'Schema 名称' },
+      { field: 'schema_type', label: 'Schema 类型' },
+      { field: 'version', label: '版本' },
+      { field: 'schema_json', label: 'Schema JSON', type: 'json' },
+      { field: 'example_json', label: '示例 JSON', type: 'json' },
+      { field: 'enabled', label: '启用', type: 'switch' },
+      { field: 'status', label: '状态', type: 'switch' },
+      { field: 'sort', label: '排序', type: 'number' }
+    ]
+  },
+  'skill-dags': {
+    title: 'Skill DAG',
+    resource: 'skill-dags',
+    bindField: 'skill_dag_id',
+    defaults: {
+      dag_code: '',
+      dag_name: '',
+      agent_camp: 'shared',
+      scenario: 'general',
+      graph_json: '{\n  "nodes": [],\n  "edges": []\n}',
+      version: 'v1',
+      enabled: 1,
+      status: 1,
+      sort: 0
+    },
+    fields: [
+      { field: 'dag_code', label: 'DAG 编码' },
+      { field: 'dag_name', label: 'DAG 名称' },
+      { field: 'agent_camp', label: '适用阵营', type: 'select', options: campFieldOptions },
+      { field: 'scenario', label: '场景', type: 'select', options: scenarioFieldOptions },
+      { field: 'graph_json', label: '图 JSON', type: 'json' },
+      { field: 'version', label: '版本' },
+      { field: 'enabled', label: '启用', type: 'switch' },
+      { field: 'status', label: '状态', type: 'switch' },
+      { field: 'sort', label: '排序', type: 'number' }
+    ]
+  },
+  'rag-profiles': {
+    title: 'RAG',
+    resource: 'rag-profiles',
+    bindField: 'rag_profile_id',
+    defaults: {
+      profile_code: '',
+      profile_name: '',
+      collection_ids_json: '[]',
+      top_k: 5,
+      query_rewrite_model_id: undefined,
+      rerank_model_id: undefined,
+      prompt_template: '',
+      enabled: 1,
+      status: 1,
+      sort: 0
+    },
+    fields: [
+      { field: 'profile_code', label: 'RAG 编码' },
+      { field: 'profile_name', label: 'RAG 名称' },
+      { field: 'collection_ids_json', label: '集合 ID JSON', type: 'json' },
+      { field: 'top_k', label: 'Top K', type: 'number' },
+      {
+        field: 'query_rewrite_model_id',
+        label: 'Query Rewrite 模型',
+        type: 'select',
+        optionSource: 'modelParams',
+        labelFields: ['config_name', 'model_name']
+      },
+      {
+        field: 'rerank_model_id',
+        label: 'Rerank 模型',
+        type: 'select',
+        optionSource: 'modelParams',
+        labelFields: ['config_name', 'model_name']
+      },
+      { field: 'prompt_template', label: '检索 Prompt', type: 'textarea' },
+      { field: 'enabled', label: '启用', type: 'switch' },
+      { field: 'status', label: '状态', type: 'switch' },
+      { field: 'sort', label: '排序', type: 'number' }
+    ]
+  },
+  'mcp-policies': {
+    title: 'MCP',
+    resource: 'mcp-policies',
+    bindField: 'mcp_policy_id',
+    defaults: {
+      policy_code: '',
+      policy_name: '',
+      agent_camp: 'shared',
+      allowed_tool_codes_json: '[]',
+      denied_tool_codes_json: '[]',
+      max_risk_level: 'medium',
+      enabled: 1,
+      status: 1,
+      sort: 0
+    },
+    fields: [
+      { field: 'policy_code', label: '策略编码' },
+      { field: 'policy_name', label: '策略名称' },
+      { field: 'agent_camp', label: '适用阵营', type: 'select', options: campFieldOptions },
+      { field: 'allowed_tool_codes_json', label: '允许工具 JSON', type: 'json' },
+      { field: 'denied_tool_codes_json', label: '拒绝工具 JSON', type: 'json' },
+      { field: 'max_risk_level', label: '最高风险等级', type: 'select', options: riskFieldOptions },
+      { field: 'enabled', label: '启用', type: 'switch' },
+      { field: 'status', label: '状态', type: 'switch' },
+      { field: 'sort', label: '排序', type: 'number' }
+    ]
+  }
+}
+
+const activeSpec = computed(() => agentSpecs[activeCamp.value])
+const activeAgents = computed(() => options.value[activeSpec.value.listKey] || [])
+const selectedAgent = computed(() =>
+  activeAgents.value.find((item) => item.id === selectedAgentId.value)
+)
+const runtimeProfiles = computed(() => options.value.runtimeProfiles || [])
+const enabledRuntimeProfiles = computed(() =>
+  runtimeProfiles.value.filter((item) => item.enabled === 1 && item.status === 1)
+)
+
+const modelParamMap = computed(() => buildMap(options.value.modelParams))
+const promptMap = computed(() => buildMap(options.value.prompts))
+const schemaMap = computed(() => buildMap(options.value.schemas))
+const dagMap = computed(() => buildMap(options.value.skillDags))
+const ragMap = computed(() => buildMap(options.value.ragProfiles))
+const mcpPolicyMap = computed(() => buildMap(options.value.mcpPolicies))
+const currentRuntimeProfile = computed(
+  () =>
+    runtimeProfiles.value.find((item) => item.id === selectedRuntimeProfileId.value) ||
+    effectiveProfile(selectedAgent.value)
+)
+const optionFields = computed(() => runtimeOptionConfigs[optionResource.value]?.fields || [])
+
+const campStats = computed(() =>
+  Object.values(agentSpecs).map((spec) => {
+    const rows = options.value[spec.listKey] || []
+    return {
+      ...spec,
+      total: rows.length,
+      enabled: rows.filter((item) => item.enabled === 1 && item.status === 1).length
+    }
+  })
+)
+
+const buildMap = (rows: any[] = []) =>
+  rows.reduce<Record<number, any>>((map, item) => {
+    map[item.id] = item
+    return map
+  }, {})
+
+const normalizeJson = (value: any) => {
+  if (value === null || value === undefined || value === '') return ''
+  if (typeof value === 'string') return value
+  return JSON.stringify(value, null, 2)
+}
+
+const parseJson = (value: any) => {
+  if (value === '' || value === undefined) return null
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return { raw: value }
+  }
+}
+
+const optionLabel = (row: any, nameField: string, codeField?: string) => {
+  if (!row) return '-'
+  const name = row[nameField] || row.name || row.title || row.id
+  return codeField && row[codeField] ? `${name} / ${row[codeField]}` : name
+}
+
+const effectiveProfile = (agent: any) => agent?.effective_runtime_profile
+const profileSourceLabel = (agent: any) => agent?.effective_runtime_profile_source || '未解析'
+
+const effectiveProfileMeta = computed(() => {
+  const profile = currentRuntimeProfile.value
+  if (!profile) return []
+  return [
+    {
+      label: '模型参数',
+      value: optionLabel(profile.model_param, 'config_name', 'model_name'),
+      resource: 'model-params',
+      bindField: 'model_param_id',
+      row: profile.model_param
+    },
+    {
+      label: '模型池',
+      value: optionLabel(profile.model_deployment, 'model_name', 'model_code'),
+      resource: 'model-deployments',
+      bindField: 'model_deployment_id',
+      row: profile.model_deployment
+    },
+    {
+      label: 'Prompt',
+      value: optionLabel(profile.prompt_template, 'template_name', 'version'),
+      resource: 'prompt-templates',
+      bindField: 'prompt_template_id',
+      row: profile.prompt_template
+    },
+    {
+      label: 'Schema',
+      value: optionLabel(profile.output_schema, 'schema_name', 'version'),
+      resource: 'output-schemas',
+      bindField: 'output_schema_id',
+      row: profile.output_schema
+    },
+    {
+      label: 'Skill DAG',
+      value: optionLabel(profile.skill_dag, 'dag_name', 'dag_code'),
+      resource: 'skill-dags',
+      bindField: 'skill_dag_id',
+      row: profile.skill_dag
+    },
+    {
+      label: 'RAG',
+      value: optionLabel(profile.rag_profile, 'profile_name', 'profile_code'),
+      resource: 'rag-profiles',
+      bindField: 'rag_profile_id',
+      row: profile.rag_profile
+    },
+    {
+      label: 'MCP',
+      value: optionLabel(profile.mcp_policy, 'policy_name', 'policy_code'),
+      resource: 'mcp-policies',
+      bindField: 'mcp_policy_id',
+      row: profile.mcp_policy
+    }
+  ]
+})
+
+const profileOptionsForCamp = computed(() =>
+  enabledRuntimeProfiles.value.filter((item) =>
+    [activeCamp.value, 'shared'].includes(item.agent_camp || 'shared')
+  )
+)
+
+const optionSourceRows = (field: RuntimeOptionField) =>
+  field.optionSource ? options.value[field.optionSource] || [] : []
+
+const optionSourceLabel = (row: any, fields: string[] = ['name']) => {
+  const values = fields.map((field) => row?.[field]).filter(Boolean)
+  return values.length ? values.join(' / ') : row?.id
+}
 
 const loadOptions = async () => {
   loading.value = true
   try {
     const res = await getDealWorkflowOptionsApi()
     options.value = res.data || options.value
+    if (
+      !selectedAgentId.value ||
+      !activeAgents.value.some((item) => item.id === selectedAgentId.value)
+    ) {
+      selectedAgentId.value = activeAgents.value[0]?.id
+    }
   } finally {
     loading.value = false
   }
 }
 
-const profileLabel = (agent: any) => {
-  const profile = agent.effective_runtime_profile
-  return profile?.profile_name || agent.effective_runtime_profile_source || '未配置'
+const selectCamp = (camp: AgentCamp) => {
+  activeCamp.value = camp
+  selectedAgentId.value = undefined
 }
 
-const modelLabel = (agent: any) => {
-  const profile = agent.effective_runtime_profile
-  return (
-    profile?.model_deployment?.model_name ||
-    profile?.model_param?.model_name ||
-    agent.legacy_model_param?.model_name ||
-    '-'
-  )
+const openAgentDialog = (agent?: any) => {
+  Object.keys(agentForm).forEach((key) => delete agentForm[key])
+  const spec = activeSpec.value
+  const base = agent || {}
+  Object.assign(agentForm, {
+    id: base.id,
+    agent_name: base.agent_name || '',
+    advisor_type: base.advisor_type || '',
+    role_profile_id: base.role_profile_id,
+    buyer_profile_template_id: base.buyer_profile_template_id,
+    prompt_template_id: base.prompt_template_id,
+    model_param_id: base.model_param_id,
+    output_schema_id: base.output_schema_id,
+    runtime_profile_id: base.runtime_profile_id,
+    enabled: base.enabled ?? 1,
+    status: base.status ?? 1,
+    sort: base.sort ?? 0
+  })
+  if (spec.jsonField) {
+    agentForm[spec.jsonField] = normalizeJson(base[spec.jsonField])
+  }
+  agentDialogTitle.value = `${agent ? '编辑' : '新增'}${spec.title}`
+  agentDialogVisible.value = true
 }
+
+const saveAgent = async () => {
+  if (!agentForm.agent_name) {
+    ElMessage.warning('请填写 Agent 名称')
+    return
+  }
+  saveLoading.value = true
+  try {
+    const spec = activeSpec.value
+    const payload: Record<string, any> = { ...agentForm }
+    if (spec.camp === 'vendor') {
+      delete payload.buyer_profile_template_id
+      if (!payload.advisor_type) payload.advisor_type = 'general'
+    } else {
+      delete payload.role_profile_id
+      delete payload.advisor_type
+    }
+    if (spec.jsonField) payload[spec.jsonField] = parseJson(payload[spec.jsonField])
+    if (payload.id) {
+      await dealAgentConfigApi.update(spec.resource, payload)
+    } else {
+      await dealAgentConfigApi.create(spec.resource, payload)
+    }
+    ElMessage.success('Agent 配置已保存')
+    agentDialogVisible.value = false
+    await loadOptions()
+  } finally {
+    saveLoading.value = false
+  }
+}
+
+const openProfileDialog = (profile?: any, bindAfterSave = false) => {
+  Object.keys(profileForm).forEach((key) => delete profileForm[key])
+  profileBindAfterSave.value = bindAfterSave
+  Object.assign(profileForm, {
+    id: profile?.id,
+    profile_code: profile?.profile_code || '',
+    profile_name: profile?.profile_name || '',
+    agent_camp: profile?.agent_camp || activeCamp.value,
+    model_param_id: profile?.model_param_id,
+    prompt_template_id: profile?.prompt_template_id,
+    output_schema_id: profile?.output_schema_id,
+    skill_dag_id: profile?.skill_dag_id,
+    rag_profile_id: profile?.rag_profile_id,
+    mcp_policy_id: profile?.mcp_policy_id,
+    runtime_config_json: normalizeJson(profile?.runtime_config_json || { stream: true }),
+    enabled: profile?.enabled ?? 1,
+    status: profile?.status ?? 1,
+    sort: profile?.sort ?? 0
+  })
+  profileDialogTitle.value = `${profile ? '编辑' : '新增'} Runtime Profile`
+  profileDialogVisible.value = true
+}
+
+const saveProfile = async () => {
+  if (!profileForm.profile_code || !profileForm.profile_name) {
+    ElMessage.warning('请填写 Profile 编码和名称')
+    return
+  }
+  profileSaveLoading.value = true
+  try {
+    const payload = {
+      ...profileForm,
+      runtime_config_json: parseJson(profileForm.runtime_config_json)
+    }
+    let res: any
+    if (payload.id) {
+      res = await dealAgentConfigApi.update('runtime-profiles', payload)
+    } else {
+      res = await dealAgentConfigApi.create('runtime-profiles', payload)
+    }
+    const savedProfileId = res?.data?.id || payload.id
+    if (profileBindAfterSave.value && selectedAgent.value && savedProfileId) {
+      await bindAgentRuntimeProfileApi(activeCamp.value, selectedAgent.value.id, savedProfileId)
+      selectedRuntimeProfileId.value = savedProfileId
+    }
+    ElMessage.success('Runtime Profile 已保存')
+    profileDialogVisible.value = false
+    await loadOptions()
+  } finally {
+    profileSaveLoading.value = false
+  }
+}
+
+const bindSelectedRuntimeProfile = async () => {
+  if (!selectedAgent.value) {
+    ElMessage.warning('请先选择 Agent')
+    return
+  }
+  runtimeBindingLoading.value = true
+  try {
+    await bindAgentRuntimeProfileApi(
+      activeCamp.value,
+      selectedAgent.value.id,
+      selectedRuntimeProfileId.value
+    )
+    ElMessage.success('Runtime Profile 已绑定')
+    await loadOptions()
+  } finally {
+    runtimeBindingLoading.value = false
+  }
+}
+
+const openRuntimeOptionDialog = (item: any, createNew = false) => {
+  if (!item.resource || item.readonly) return
+  const config = runtimeOptionConfigs[item.resource]
+  if (!config) return
+  if (!currentRuntimeProfile.value) {
+    ElMessage.warning('请先绑定或新增 Runtime Profile')
+    return
+  }
+  Object.keys(optionForm).forEach((key) => delete optionForm[key])
+  const base = createNew ? {} : item.row || {}
+  Object.assign(optionForm, config.defaults, base)
+  config.fields
+    .filter((field) => field.type === 'json')
+    .forEach((field) => {
+      optionForm[field.field] = normalizeJson(optionForm[field.field])
+    })
+  optionResource.value = item.resource
+  optionBindField.value = item.bindField || config.bindField
+  optionDialogTitle.value = `${createNew || !item.row ? '新增并绑定' : '编辑'} ${config.title}`
+  optionDialogVisible.value = true
+}
+
+const saveRuntimeOption = async () => {
+  const config = runtimeOptionConfigs[optionResource.value]
+  if (!config) return
+  optionSaveLoading.value = true
+  try {
+    const payload: Record<string, any> = { id: optionForm.id }
+    config.fields.forEach((field) => {
+      const value = optionForm[field.field]
+      payload[field.field] = field.type === 'json' ? parseJson(value) : value
+    })
+    const res: any = payload.id
+      ? await dealAgentConfigApi.update(config.resource, payload)
+      : await dealAgentConfigApi.create(config.resource, payload)
+    const savedId = res?.data?.id || payload.id
+    if (
+      !payload.id &&
+      savedId &&
+      config.bindTarget === 'model-param-deployment' &&
+      currentRuntimeProfile.value?.model_param?.id
+    ) {
+      await dealAgentConfigApi.update('model-params', {
+        id: currentRuntimeProfile.value.model_param.id,
+        model_deployment_id: savedId
+      })
+    } else if (
+      !payload.id &&
+      savedId &&
+      config.bindTarget === 'model-param-deployment' &&
+      !currentRuntimeProfile.value?.model_param?.id
+    ) {
+      ElMessage.warning('模型池已创建，请先新增并绑定模型参数后再选择模型池')
+    } else if (!payload.id && savedId && currentRuntimeProfile.value?.id && optionBindField.value) {
+      await dealAgentConfigApi.update('runtime-profiles', {
+        id: currentRuntimeProfile.value.id,
+        [optionBindField.value]: savedId
+      })
+    }
+    ElMessage.success('运行选项已保存')
+    optionDialogVisible.value = false
+    await loadOptions()
+  } finally {
+    optionSaveLoading.value = false
+  }
+}
+
+watch(
+  activeAgents,
+  (rows) => {
+    if (!rows.some((item) => item.id === selectedAgentId.value)) {
+      selectedAgentId.value = rows[0]?.id
+    }
+  },
+  { deep: true }
+)
+
+watch(
+  selectedAgent,
+  (agent) => {
+    selectedRuntimeProfileId.value = effectiveProfile(agent)?.id || agent?.runtime_profile_id
+  },
+  { immediate: true }
+)
 
 onMounted(loadOptions)
 </script>
 
 <template>
   <ContentWrap>
-    <div class="agent-center-header">
-      <div>
-        <div class="deal-page-kicker">Agent 角色配置</div>
-        <h2>Agent 编排中心</h2>
-        <p>统一维护乙方顾问、甲方对抗、裁判复盘 Agent，并确认每个 Agent 实际生效的 Runtime Profile。</p>
-      </div>
-      <BaseButton type="primary" :loading="loading" @click="loadOptions">刷新</BaseButton>
-    </div>
-
-    <div v-loading="loading" class="agent-summary-grid">
-      <div v-for="group in agentGroups" :key="group.title" class="agent-summary">
-        <div class="summary-title">
-          <strong>{{ group.title }}</strong>
-          <ElTag size="small" type="success">{{ enabledCount(group.items) }} 启用</ElTag>
+    <div class="orchestration-page" v-loading="loading">
+      <div class="orchestration-header">
+        <div>
+          <div class="deal-page-kicker">Agent 角色配置</div>
+          <h2>Agent 编排中心</h2>
+          <p
+            >三类 Agent 统一配置，运行时会按已启用 Agent 顺序接入
+            Prompt、模型、Schema、SkillDAG、RAG 和 MCP。</p
+          >
         </div>
-        <ElDescriptions :column="1" border size="small">
-          <ElDescriptionsItem v-for="agent in group.items.slice(0, 4)" :key="agent.id">
-            <template #label>{{ agent.agent_name }}</template>
-            <span class="summary-line">{{ profileLabel(agent) }} / {{ modelLabel(agent) }}</span>
-          </ElDescriptionsItem>
-        </ElDescriptions>
+        <div class="header-actions">
+          <BaseButton @click="openProfileDialog()">新增 Runtime Profile</BaseButton>
+          <BaseButton type="primary" :loading="loading" @click="loadOptions">刷新</BaseButton>
+        </div>
       </div>
+
+      <div class="camp-switch">
+        <button
+          v-for="stat in campStats"
+          :key="stat.camp"
+          class="camp-button"
+          :class="{ active: activeCamp === stat.camp }"
+          :style="{ '--accent': stat.accent }"
+          @click="selectCamp(stat.camp)"
+        >
+          <span>{{ stat.title }}</span>
+          <strong>{{ stat.enabled }}/{{ stat.total }}</strong>
+        </button>
+      </div>
+
+      <div class="orchestration-grid">
+        <section class="agent-lane">
+          <div class="panel-title">
+            <div>
+              <strong>{{ activeSpec.title }}</strong>
+              <p>{{ activeSpec.subtitle }}</p>
+            </div>
+            <BaseButton type="primary" @click="openAgentDialog()">新增 Agent</BaseButton>
+          </div>
+
+          <div v-if="activeAgents.length" class="agent-card-list">
+            <article
+              v-for="agent in activeAgents"
+              :key="agent.id"
+              class="agent-card"
+              :class="{ selected: agent.id === selectedAgentId }"
+              @click="selectedAgentId = agent.id"
+            >
+              <div class="agent-card-top">
+                <div>
+                  <h3>{{ agent.agent_name }}</h3>
+                  <p>{{ agent.advisor_type || agent.buyer_profile_template_id || agent.id }}</p>
+                </div>
+                <ElTag :type="agent.enabled === 1 && agent.status === 1 ? 'success' : 'info'">
+                  {{ agent.enabled === 1 && agent.status === 1 ? '启用' : '停用' }}
+                </ElTag>
+              </div>
+              <div class="runtime-pill">
+                {{ effectiveProfile(agent)?.profile_name || '未绑定 Runtime Profile' }}
+              </div>
+              <div class="agent-card-meta">
+                <span>来源：{{ profileSourceLabel(agent) }}</span>
+                <span>排序：{{ agent.sort ?? '-' }}</span>
+              </div>
+              <div class="agent-card-actions">
+                <BaseButton link type="primary" @click.stop="openAgentDialog(agent)"
+                  >编辑</BaseButton
+                >
+                <BaseButton
+                  link
+                  type="primary"
+                  @click.stop="openProfileDialog(effectiveProfile(agent))"
+                >
+                  编辑 Runtime
+                </BaseButton>
+              </div>
+            </article>
+          </div>
+          <ElEmpty v-else description="暂无 Agent 配置" />
+        </section>
+
+        <section class="runtime-detail">
+          <div class="panel-title compact">
+            <div>
+              <strong>生效运行链路</strong>
+              <p>{{ selectedAgent?.agent_name || '请选择 Agent' }}</p>
+            </div>
+            <ElTag v-if="selectedAgent" type="success">{{
+              profileSourceLabel(selectedAgent)
+            }}</ElTag>
+          </div>
+
+          <div v-if="selectedAgent" class="runtime-flow">
+            <div class="runtime-toolbar">
+              <ElSelect
+                v-model="selectedRuntimeProfileId"
+                clearable
+                filterable
+                placeholder="选择 Runtime Profile"
+                class="runtime-select"
+              >
+                <ElOption
+                  v-for="profile in profileOptionsForCamp"
+                  :key="profile.id"
+                  :label="`${profile.profile_name} / ${profile.agent_camp}`"
+                  :value="profile.id"
+                />
+              </ElSelect>
+              <BaseButton
+                type="primary"
+                :loading="runtimeBindingLoading"
+                @click="bindSelectedRuntimeProfile"
+              >
+                保存绑定
+              </BaseButton>
+              <BaseButton @click="openProfileDialog(undefined, true)">新增 Runtime</BaseButton>
+              <BaseButton
+                :disabled="!currentRuntimeProfile?.id"
+                @click="openProfileDialog(currentRuntimeProfile)"
+              >
+                编辑 Runtime
+              </BaseButton>
+            </div>
+            <div class="runtime-node root">
+              <strong>{{ selectedAgent.agent_name }}</strong>
+              <span>{{ activeSpec.title }}</span>
+            </div>
+            <div class="runtime-node profile">
+              <strong>{{ currentRuntimeProfile?.profile_name || 'Runtime Profile 缺失' }}</strong>
+              <span>{{ currentRuntimeProfile?.agent_camp || activeCamp }}</span>
+            </div>
+            <div class="runtime-cap-grid">
+              <div v-for="item in effectiveProfileMeta" :key="item.label" class="runtime-cap">
+                <div class="runtime-cap-top">
+                  <span>{{ item.label }}</span>
+                  <ElTag v-if="item.readonly" size="small" type="info">只读</ElTag>
+                </div>
+                <strong>{{ item.value }}</strong>
+                <div v-if="!item.readonly" class="runtime-cap-actions">
+                  <BaseButton
+                    link
+                    type="primary"
+                    :disabled="!item.row"
+                    @click="openRuntimeOptionDialog(item)"
+                  >
+                    编辑
+                  </BaseButton>
+                  <BaseButton link type="primary" @click="openRuntimeOptionDialog(item, true)">
+                    新增并绑定
+                  </BaseButton>
+                </div>
+              </div>
+            </div>
+          </div>
+          <ElEmpty v-else description="请选择左侧 Agent" />
+        </section>
+      </div>
+
+      <section class="profile-section">
+        <div class="panel-title">
+          <div>
+            <strong>Runtime Profile 池</strong>
+            <p>Agent 优先使用自身绑定的 Runtime Profile；未绑定时会按阵营默认 Profile 兜底。</p>
+          </div>
+        </div>
+        <div class="profile-grid">
+          <article v-for="profile in profileOptionsForCamp" :key="profile.id" class="profile-card">
+            <div>
+              <h3>{{ profile.profile_name }}</h3>
+              <p>{{ profile.profile_code }} / {{ profile.agent_camp }}</p>
+            </div>
+            <div class="profile-card-tags">
+              <ElTag size="small">{{
+                optionLabel(modelParamMap[profile.model_param_id], 'config_name')
+              }}</ElTag>
+              <ElTag size="small" type="success">
+                {{ optionLabel(dagMap[profile.skill_dag_id], 'dag_name') }}
+              </ElTag>
+            </div>
+            <BaseButton link type="primary" @click="openProfileDialog(profile)">编辑</BaseButton>
+          </article>
+        </div>
+      </section>
     </div>
   </ContentWrap>
 
-  <ElTabs v-model="activeTab" class="agent-tabs">
-    <ElTabPane label="乙方顾问 Agent" name="vendor-advisor-agents">
-      <DealCrudPage resource="vendor-advisor-agents" />
-    </ElTabPane>
-    <ElTabPane label="甲方对抗 Agent" name="buyer-opponent-agents">
-      <DealCrudPage resource="buyer-opponent-agents" />
-    </ElTabPane>
-    <ElTabPane label="裁判复盘 Agent" name="review-agents">
-      <DealCrudPage resource="review-agents" />
-    </ElTabPane>
-    <ElTabPane label="Runtime Profile" name="runtime-profiles">
-      <DealCrudPage resource="runtime-profiles" />
-    </ElTabPane>
-  </ElTabs>
+  <ElDialog v-model="agentDialogVisible" :title="agentDialogTitle" width="720px" destroy-on-close>
+    <ElForm label-position="top" class="edit-form-grid">
+      <ElFormItem label="Agent 名称">
+        <ElInput v-model="agentForm.agent_name" clearable />
+      </ElFormItem>
+      <ElFormItem v-if="activeCamp === 'vendor'" label="顾问类型">
+        <ElSelect v-model="agentForm.advisor_type" filterable allow-create class="form-full">
+          <ElOption label="技术" value="technical" />
+          <ElOption label="交付" value="delivery" />
+          <ElOption label="财务" value="finance" />
+          <ElOption label="法务" value="legal" />
+          <ElOption label="销售" value="sales" />
+          <ElOption label="总经理" value="executive" />
+          <ElOption label="综合" value="general" />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem v-if="activeCamp === 'vendor'" label="乙方角色画像 ID">
+        <ElInputNumber
+          v-model="agentForm.role_profile_id"
+          class="form-full"
+          controls-position="right"
+        />
+      </ElFormItem>
+      <ElFormItem v-else-if="activeCamp === 'buyer'" label="甲方画像模板 ID">
+        <ElInputNumber
+          v-model="agentForm.buyer_profile_template_id"
+          class="form-full"
+          controls-position="right"
+        />
+      </ElFormItem>
+      <ElFormItem label="Runtime Profile">
+        <ElSelect v-model="agentForm.runtime_profile_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="profile in profileOptionsForCamp"
+            :key="profile.id"
+            :label="`${profile.profile_name} / ${profile.agent_camp}`"
+            :value="profile.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="Prompt 模板">
+        <ElSelect v-model="agentForm.prompt_template_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="prompt in options.prompts || []"
+            :key="prompt.id"
+            :label="optionLabel(prompt, 'template_name', 'version')"
+            :value="prompt.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="模型参数">
+        <ElSelect v-model="agentForm.model_param_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="param in options.modelParams || []"
+            :key="param.id"
+            :label="optionLabel(param, 'config_name', 'model_name')"
+            :value="param.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="输出 Schema">
+        <ElSelect v-model="agentForm.output_schema_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="schema in options.schemas || []"
+            :key="schema.id"
+            :label="optionLabel(schema, 'schema_name', 'version')"
+            :value="schema.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem v-if="activeSpec.jsonField" :label="activeSpec.jsonLabel">
+        <ElInput v-model="agentForm[activeSpec.jsonField]" type="textarea" :rows="4" />
+      </ElFormItem>
+      <ElFormItem label="排序">
+        <ElInputNumber v-model="agentForm.sort" class="form-full" controls-position="right" />
+      </ElFormItem>
+      <ElFormItem label="启用">
+        <ElSwitch v-model="agentForm.enabled" :active-value="1" :inactive-value="0" />
+      </ElFormItem>
+      <ElFormItem label="状态">
+        <ElSwitch v-model="agentForm.status" :active-value="1" :inactive-value="0" />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <BaseButton @click="agentDialogVisible = false">取消</BaseButton>
+      <BaseButton type="primary" :loading="saveLoading" @click="saveAgent">保存</BaseButton>
+    </template>
+  </ElDialog>
+
+  <ElDialog
+    v-model="profileDialogVisible"
+    :title="profileDialogTitle"
+    width="820px"
+    destroy-on-close
+  >
+    <ElForm label-position="top" class="edit-form-grid">
+      <ElFormItem label="Profile 编码">
+        <ElInput v-model="profileForm.profile_code" clearable />
+      </ElFormItem>
+      <ElFormItem label="Profile 名称">
+        <ElInput v-model="profileForm.profile_name" clearable />
+      </ElFormItem>
+      <ElFormItem label="适用阵营">
+        <ElRadioGroup v-model="profileForm.agent_camp">
+          <ElRadioButton label="vendor">乙方</ElRadioButton>
+          <ElRadioButton label="buyer">甲方</ElRadioButton>
+          <ElRadioButton label="review">裁判</ElRadioButton>
+          <ElRadioButton label="shared">通用</ElRadioButton>
+        </ElRadioGroup>
+      </ElFormItem>
+      <ElFormItem label="模型参数">
+        <ElSelect v-model="profileForm.model_param_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="param in options.modelParams || []"
+            :key="param.id"
+            :label="optionLabel(param, 'config_name', 'model_name')"
+            :value="param.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="Prompt 模板">
+        <ElSelect v-model="profileForm.prompt_template_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="prompt in options.prompts || []"
+            :key="prompt.id"
+            :label="optionLabel(prompt, 'template_name', 'version')"
+            :value="prompt.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="输出 Schema">
+        <ElSelect v-model="profileForm.output_schema_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="schema in options.schemas || []"
+            :key="schema.id"
+            :label="optionLabel(schema, 'schema_name', 'version')"
+            :value="schema.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="Skill DAG">
+        <ElSelect v-model="profileForm.skill_dag_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="dag in options.skillDags || []"
+            :key="dag.id"
+            :label="optionLabel(dag, 'dag_name', 'dag_code')"
+            :value="dag.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="RAG Profile">
+        <ElSelect v-model="profileForm.rag_profile_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="rag in options.ragProfiles || []"
+            :key="rag.id"
+            :label="optionLabel(rag, 'profile_name', 'profile_code')"
+            :value="rag.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="MCP Policy">
+        <ElSelect v-model="profileForm.mcp_policy_id" clearable filterable class="form-full">
+          <ElOption
+            v-for="policy in options.mcpPolicies || []"
+            :key="policy.id"
+            :label="optionLabel(policy, 'policy_name', 'policy_code')"
+            :value="policy.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <ElFormItem label="运行配置 JSON">
+        <ElInput v-model="profileForm.runtime_config_json" type="textarea" :rows="4" />
+      </ElFormItem>
+      <ElFormItem label="排序">
+        <ElInputNumber v-model="profileForm.sort" class="form-full" controls-position="right" />
+      </ElFormItem>
+      <ElFormItem label="启用">
+        <ElSwitch v-model="profileForm.enabled" :active-value="1" :inactive-value="0" />
+      </ElFormItem>
+      <ElFormItem label="状态">
+        <ElSwitch v-model="profileForm.status" :active-value="1" :inactive-value="0" />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <BaseButton @click="profileDialogVisible = false">取消</BaseButton>
+      <BaseButton type="primary" :loading="profileSaveLoading" @click="saveProfile"
+        >保存</BaseButton
+      >
+    </template>
+  </ElDialog>
+
+  <ElDialog v-model="optionDialogVisible" :title="optionDialogTitle" width="820px" destroy-on-close>
+    <ElForm label-position="top" class="edit-form-grid option-form-grid">
+      <ElFormItem v-for="field in optionFields" :key="field.field" :label="field.label">
+        <ElSwitch
+          v-if="field.type === 'switch'"
+          v-model="optionForm[field.field]"
+          :active-value="1"
+          :inactive-value="0"
+        />
+        <ElInputNumber
+          v-else-if="field.type === 'number'"
+          v-model="optionForm[field.field]"
+          class="form-full"
+          controls-position="right"
+        />
+        <ElSelect
+          v-else-if="field.type === 'select'"
+          v-model="optionForm[field.field]"
+          clearable
+          filterable
+          class="form-full"
+        >
+          <ElOption
+            v-for="option in field.options || []"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+          <ElOption
+            v-for="row in optionSourceRows(field)"
+            :key="row.id"
+            :label="optionSourceLabel(row, field.labelFields)"
+            :value="row.id"
+          />
+        </ElSelect>
+        <ElInput
+          v-else-if="field.type === 'textarea' || field.type === 'json'"
+          v-model="optionForm[field.field]"
+          type="textarea"
+          :rows="field.type === 'json' ? 8 : 6"
+        />
+        <ElInput v-else v-model="optionForm[field.field]" clearable />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <BaseButton @click="optionDialogVisible = false">取消</BaseButton>
+      <BaseButton type="primary" :loading="optionSaveLoading" @click="saveRuntimeOption"
+        >保存</BaseButton
+      >
+    </template>
+  </ElDialog>
 </template>
 
 <style scoped lang="less">
-.agent-center-header {
+.orchestration-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: calc(100vh - 128px);
+  min-height: 620px;
+  overflow: hidden;
+}
+
+.orchestration-header,
+.panel-title,
+.agent-card-top {
   display: flex;
   justify-content: space-between;
   gap: 16px;
   align-items: flex-start;
+}
+
+.orchestration-header {
+  flex: 0 0 auto;
+  margin-bottom: 16px;
 
   h2 {
     margin: 2px 0 6px;
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
   }
 
   p {
+    max-width: 760px;
     margin: 0;
     color: var(--el-text-color-secondary);
     line-height: 1.5;
@@ -123,43 +1220,337 @@ onMounted(loadOptions)
   font-weight: 600;
 }
 
-.agent-summary-grid {
+.header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.camp-switch {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-.agent-summary {
-  min-width: 0;
+.camp-button {
+  min-height: 66px;
+  padding: 12px 14px;
+  text-align: left;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+
+  span,
+  strong {
+    display: block;
+  }
+
+  strong {
+    margin-top: 6px;
+    color: var(--accent);
+    font-size: 20px;
+  }
+
+  &.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
 }
 
-.summary-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.summary-line {
-  display: inline-block;
-  max-width: 100%;
+.orchestration-grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 0.95fr) minmax(420px, 1.05fr);
+  gap: 14px;
+  min-height: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
 }
 
-.agent-tabs {
-  margin-top: 12px;
+.agent-lane,
+.runtime-detail,
+.profile-section {
+  min-width: 0;
+  min-height: 0;
+  padding: 14px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  background: var(--el-bg-color);
 }
 
-@media (max-width: 960px) {
-  .agent-center-header {
+.agent-lane,
+.runtime-detail {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-title {
+  flex: 0 0 auto;
+  margin-bottom: 12px;
+
+  &.compact {
+    align-items: center;
+  }
+
+  strong {
+    font-size: 16px;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: var(--el-text-color-secondary);
+    line-height: 1.45;
+  }
+}
+
+.agent-card-list {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.agent-card,
+.profile-card {
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-fill-color-blank);
+}
+
+.agent-card {
+  padding: 12px;
+  cursor: pointer;
+
+  &.selected {
+    border-color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+  }
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  p,
+  .agent-card-meta {
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.runtime-pill {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  font-weight: 600;
+}
+
+.agent-card-meta,
+.agent-card-actions,
+.profile-card-tags {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.agent-card-meta {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.agent-card-actions {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.runtime-flow {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+  position: relative;
+}
+
+.runtime-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.runtime-select {
+  flex: 1 1 220px;
+  min-width: 220px;
+}
+
+.runtime-node {
+  padding: 12px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
+
+  strong,
+  span {
+    display: block;
+  }
+
+  span {
+    margin-top: 4px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &.profile {
+    margin-top: 10px;
+    border-color: var(--el-color-primary-light-5);
+    background: var(--el-color-primary-light-9);
+  }
+}
+
+.runtime-cap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.runtime-cap {
+  min-height: 74px;
+  padding: 10px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+
+  strong {
+    display: block;
+  }
+
+  strong {
+    margin-top: 6px;
+    line-height: 1.35;
+  }
+}
+
+.runtime-cap-top,
+.runtime-cap-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.runtime-cap-top {
+  justify-content: space-between;
+
+  span {
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+}
+
+.runtime-cap-actions {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.profile-section {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  max-height: 218px;
+  margin-top: 14px;
+  overflow: hidden;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.profile-card {
+  padding: 12px;
+
+  h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+  }
+
+  p {
+    margin: 0 0 10px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.edit-form-grid {
+  display: grid;
+  max-height: 64vh;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+  overflow: auto;
+  padding-right: 6px;
+}
+
+.option-form-grid {
+  max-height: 68vh;
+}
+
+.form-full {
+  width: 100%;
+}
+
+@media (max-width: 1180px) {
+  .orchestration-page {
+    height: auto;
+    overflow: visible;
+  }
+
+  .orchestration-grid,
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .orchestration-grid,
+  .agent-card-list,
+  .runtime-flow,
+  .profile-grid {
+    overflow: visible;
+  }
+
+  .profile-section {
+    max-height: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .orchestration-header,
+  .panel-title,
+  .agent-card-top {
     flex-direction: column;
   }
 
-  .agent-summary-grid {
+  .camp-switch,
+  .runtime-cap-grid,
+  .edit-form-grid {
     grid-template-columns: 1fr;
   }
 }

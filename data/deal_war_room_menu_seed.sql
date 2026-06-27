@@ -5,14 +5,12 @@
 --   1. Run this after the kinit base tables are initialized.
 --   2. This script writes vadmin_auth_menu and grants menus to admin roles.
 --   3. 对抗工作台只保留一个页面：/deal/workbench。
-
 SET NAMES utf8mb4;
 
 USE `room_agent`;
 
 DELETE FROM `vadmin_auth_role_menus` WHERE `menu_id` BETWEEN 9001 AND 9099;
-DELETE FROM `vadmin_auth_menu` WHERE `id` BETWEEN 9010 AND 9099;
-DELETE FROM `vadmin_auth_menu` WHERE `id` BETWEEN 9001 AND 9005;
+DELETE FROM `vadmin_auth_menu` WHERE `id` BETWEEN 9001 AND 9099;
 
 INSERT INTO `vadmin_auth_menu`
 (`id`,`title`,`icon`,`redirect`,`component`,`path`,`disabled`,`hidden`,`order`,`menu_type`,`parent_id`,`perms`,`noCache`,`breadcrumb`,`affix`,`noTagsView`,`canTo`,`alwaysShow`,`create_datetime`,`update_datetime`,`delete_datetime`,`is_delete`)
@@ -20,7 +18,7 @@ VALUES
 (9001,'数据管理','ep:files','/deal/data/materials','#','/deal/data',0,0,10,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9002,'乙方作战配置','material-symbols:engineering','/deal/vendor/role-profiles','#','/deal/vendor',0,0,20,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9003,'甲方对抗配置','material-symbols:psychology','/deal/buyer/profile-templates','#','/deal/buyer',0,0,30,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
-(9004,'Agent 角色配置','carbon:bot','/deal/agent-config/vendor-advisors','#','/deal/agent-config',0,0,40,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
+(9004,'Agent 角色配置','carbon:bot','/deal/agent-config/orchestration','#','/deal/agent-config',0,0,40,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9005,'对抗工作台','fluent:board-20-filled',NULL,'views/DealWarRoom/Workbench/Workbench','/deal/workbench',0,0,50,'1',NULL,'deal:workbench:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
 (9010,'项目材料库',NULL,NULL,'views/DealWarRoom/Data/MaterialLibrary','materials',0,0,10,'1',9001,'deal:data:material:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
@@ -45,24 +43,30 @@ VALUES
 (9035,'付款施压策略',NULL,NULL,'views/DealWarRoom/BuyerConfig/PaymentPressure','payment-pressure-strategies',0,0,60,'1',9003,'deal:buyer:payment-pressure:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9036,'质疑话术库',NULL,NULL,'views/DealWarRoom/BuyerConfig/ChallengeScript','challenge-scripts',0,0,70,'1',9003,'deal:buyer:challenge-script:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
-(9040,'乙方顾问 Agent',NULL,NULL,'views/DealWarRoom/AgentConfig/VendorAdvisorAgent','vendor-advisors',0,0,10,'1',9004,'deal:agent-config:vendor-advisor:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9041,'甲方对抗 Agent',NULL,NULL,'views/DealWarRoom/AgentConfig/BuyerOpponentAgent','buyer-opponents',0,0,20,'1',9004,'deal:agent-config:buyer-opponent:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9042,'裁判复盘 Agent',NULL,NULL,'views/DealWarRoom/AgentConfig/ReviewAgent','review-agents',0,0,30,'1',9004,'deal:agent-config:review-agent:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9043,'Prompt 模板管理',NULL,NULL,'views/DealWarRoom/AgentConfig/PromptTemplate','prompts',0,0,40,'1',9004,'deal:agent-config:prompt:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9044,'工具权限配置',NULL,NULL,'views/DealWarRoom/AgentConfig/ToolPermission','tool-permissions',0,0,50,'1',9004,'deal:agent-config:tool-permission:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9045,'模型参数配置',NULL,NULL,'views/DealWarRoom/AgentConfig/ModelParam','model-params',0,0,60,'1',9004,'deal:agent-config:model-param:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9046,'输出 Schema 配置',NULL,NULL,'views/DealWarRoom/AgentConfig/OutputSchema','output-schemas',0,0,70,'1',9004,'deal:agent-config:output-schema:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9047,'模型供应商配置',NULL,NULL,'views/DealWarRoom/AgentConfig/ModelProvider','model-providers',0,0,80,'1',9004,'deal:agent-config:model-provider:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9048,'Skill DAG 编排',NULL,NULL,'views/DealWarRoom/AgentConfig/SkillDag','skill-dags',0,0,90,'1',9004,'deal:agent-config:skill-dag:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9049,'RAG 调度配置',NULL,NULL,'views/DealWarRoom/AgentConfig/RagProfile','rag-profiles',0,0,100,'1',9004,'deal:agent-config:rag-profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9040,'Agent 编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/AgentOrchestration','orchestration',0,0,10,'1',9004,'deal:agent-config:orchestration:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9041,'模型与密钥',NULL,NULL,'views/DealWarRoom/AgentConfig/ModelProvider','model-providers',0,0,20,'1',9004,'deal:agent-config:model-provider:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9042,'能力编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/CapabilityCenter','capabilities',0,0,30,'1',9004,'deal:agent-config:capability:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
-(9050,'新建项目',NULL,NULL,NULL,NULL,0,0,10,'2',9005,'deal:workbench:create',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9051,'保存进度',NULL,NULL,NULL,NULL,0,0,20,'2',9005,'deal:workbench:update',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9052,'运行初评',NULL,NULL,NULL,NULL,0,0,30,'2',9005,'deal:workbench:assessment:execute',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9053,'运行压力测试',NULL,NULL,NULL,NULL,0,0,40,'2',9005,'deal:workbench:pressure-test:execute',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9054,'生成决策报告',NULL,NULL,NULL,NULL,0,0,50,'2',9005,'deal:workbench:report:generate',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9055,'执行工作台动作',NULL,NULL,NULL,NULL,0,0,60,'2',9005,'deal:workbench:execute',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9056,'管理 MCP 工具',NULL,NULL,NULL,NULL,0,0,70,'2',9044,'deal:agent-config:mcp:manage',0,1,0,0,0,0,NOW(),NOW(),NULL,0);
+(9043,'乙方顾问 Agent',NULL,NULL,NULL,NULL,0,0,10,'2',9040,'deal:agent-config:vendor-advisor:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9044,'甲方对抗 Agent',NULL,NULL,NULL,NULL,0,0,20,'2',9040,'deal:agent-config:buyer-opponent:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9045,'裁判复盘 Agent',NULL,NULL,NULL,NULL,0,0,30,'2',9040,'deal:agent-config:review-agent:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9046,'Runtime Profile',NULL,NULL,NULL,NULL,0,0,40,'2',9040,'deal:agent-config:runtime-profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9047,'模型参数配置',NULL,NULL,NULL,NULL,0,0,10,'2',9041,'deal:agent-config:model-param:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9048,'模型部署配置',NULL,NULL,NULL,NULL,0,0,20,'2',9041,'deal:agent-config:model-deployment:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9049,'模型 Key 配置',NULL,NULL,NULL,NULL,0,0,30,'2',9041,'deal:agent-config:model-api-key:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9050,'Prompt 模板管理',NULL,NULL,NULL,NULL,0,0,10,'2',9042,'deal:agent-config:prompt:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9051,'工具权限配置',NULL,NULL,NULL,NULL,0,0,20,'2',9042,'deal:agent-config:tool-permission:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9052,'输出 Schema 配置',NULL,NULL,NULL,NULL,0,0,30,'2',9042,'deal:agent-config:output-schema:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9053,'Skill DAG 编排',NULL,NULL,NULL,NULL,0,0,40,'2',9042,'deal:agent-config:skill-dag:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9054,'RAG 调度配置',NULL,NULL,NULL,NULL,0,0,50,'2',9042,'deal:agent-config:rag-profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9055,'管理 MCP 工具',NULL,NULL,NULL,NULL,0,0,60,'2',9042,'deal:agent-config:mcp:manage',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+
+(9060,'新建项目',NULL,NULL,NULL,NULL,0,0,10,'2',9005,'deal:workbench:create',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9061,'保存进度',NULL,NULL,NULL,NULL,0,0,20,'2',9005,'deal:workbench:update',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9062,'运行初评',NULL,NULL,NULL,NULL,0,0,30,'2',9005,'deal:workbench:assessment:execute',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9063,'运行压力测试',NULL,NULL,NULL,NULL,0,0,40,'2',9005,'deal:workbench:pressure-test:execute',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9064,'生成决策报告',NULL,NULL,NULL,NULL,0,0,50,'2',9005,'deal:workbench:report:generate',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9065,'执行工作台动作',NULL,NULL,NULL,NULL,0,0,60,'2',9005,'deal:workbench:execute',0,1,0,0,0,0,NOW(),NOW(),NULL,0);
 
 INSERT INTO `vadmin_auth_role_menus` (`role_id`, `menu_id`)
 SELECT r.`id`, m.`id`

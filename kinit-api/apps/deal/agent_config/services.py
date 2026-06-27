@@ -43,6 +43,8 @@ class DealAgentConfigService(DealCrudService):
 
     async def workflow_options(self) -> dict[str, Any]:
         runtime_profiles = await self._list(agent_models.DealAgentRuntimeProfile)
+        providers = await self._list(agent_models.DealModelProvider)
+        api_keys = await self._list(agent_models.DealModelApiKey)
         model_params = await self._list(agent_models.DealModelParamConfig)
         deployments = await self._list(agent_models.DealModelDeployment)
         prompts = await self._list(agent_models.DealPromptTemplate)
@@ -109,6 +111,8 @@ class DealAgentConfigService(DealCrudService):
             "buyerAgents": buyer_agents,
             "reviewAgents": review_agents,
             "runtimeProfiles": enriched_profiles,
+            "modelProviders": providers,
+            "modelApiKeys": api_keys,
             "modelParams": model_params,
             "modelDeployments": deployments,
             "prompts": prompts,
@@ -117,6 +121,44 @@ class DealAgentConfigService(DealCrudService):
             "ragProfiles": rag_profiles,
             "mcpPolicies": mcp_policies,
         }
+
+    async def bind_agent_runtime_profile(
+        self,
+        agent_type: str,
+        agent_id: int,
+        runtime_profile_id: int | None,
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        model_map = {
+            "vendor": agent_models.DealVendorAdvisorAgent,
+            "vendor-advisor": agent_models.DealVendorAdvisorAgent,
+            "vendor-advisor-agents": agent_models.DealVendorAdvisorAgent,
+            "buyer": agent_models.DealBuyerOpponentAgent,
+            "buyer-opponent": agent_models.DealBuyerOpponentAgent,
+            "buyer-opponent-agents": agent_models.DealBuyerOpponentAgent,
+            "review": agent_models.DealReviewAgent,
+            "review-agent": agent_models.DealReviewAgent,
+            "review-agents": agent_models.DealReviewAgent,
+        }
+        model = model_map.get(agent_type)
+        if model is None:
+            raise ValueError(f"Unsupported agent_type: {agent_type}")
+
+        if runtime_profile_id:
+            profile = await self.db.get(agent_models.DealAgentRuntimeProfile, int(runtime_profile_id))
+            if profile is None or profile.is_delete or profile.enabled != 1 or profile.status != 1:
+                raise ValueError("Runtime Profile 不可用")
+
+        agent = await self.db.get(model, agent_id)
+        if agent is None or agent.is_delete:
+            raise ValueError("Agent 不存在")
+        agent.runtime_profile_id = runtime_profile_id
+        if hasattr(agent, "modifier_id"):
+            agent.modifier_id = user_id
+        await self.db.flush()
+        await self.db.commit()
+        await self.db.refresh(agent)
+        return self.serialize(agent)
 
     async def _list(self, model: type[Any]) -> list[dict[str, Any]]:
         rows = (
