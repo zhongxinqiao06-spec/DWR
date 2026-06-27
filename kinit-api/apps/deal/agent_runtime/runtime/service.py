@@ -187,7 +187,8 @@ class DealAgentRuntime:
             agent_outputs: list[dict[str, Any]] = []
             for agent in agent_bindings:
                 yield await emit("agent_started", payload_json={"scenario": scenario}, agent=agent)
-                agent_output = await self._execute_agent(
+                agent_output: dict[str, Any] | None = None
+                async for runtime_event in self._execute_agent(
                     project=project,
                     scenario=scenario,
                     payload=payload,
@@ -195,7 +196,13 @@ class DealAgentRuntime:
                     run_code=run_code,
                     agent=agent,
                     emit=emit,
-                )
+                ):
+                    if runtime_event.get("__agent_output__"):
+                        agent_output = runtime_event["__agent_output__"]
+                    else:
+                        yield runtime_event
+                if agent_output is None:
+                    raise ValueError(f"{agent.agent_name} 未产生运行结果")
                 agent_outputs.append(agent_output)
                 yield await emit("agent_done", payload_json={"output": agent_output}, agent=agent)
 
@@ -355,7 +362,7 @@ class DealAgentRuntime:
         output = self._business_output(scenario, project, payload, llm_text, rag_hits, tool_results, skill_results, agent)
         output["schema_validation"] = schema_validation
         output["structured_llm_json"] = schema_validation.get("parsed_json")
-        return {**agent.event_payload(), "output": output}
+        yield {"__agent_output__": {**agent.event_payload(), "output": output}}
 
     async def _resolve_agent_bindings(self, scenario: str, payload: dict[str, Any]) -> list[AgentBinding]:
         spec = self._scenario_spec(scenario)
