@@ -135,7 +135,6 @@ class DealCrudService:
         obj = spec.model(**self.clean_payload(spec.model, data, user_id=user_id))
         self.db.add(obj)
         await self.db.flush()
-        await self.db.commit()
         await self.db.refresh(obj)
         return self.serialize(obj)
 
@@ -154,7 +153,6 @@ class DealCrudService:
         for key, value in payload.items():
             setattr(obj, key, value)
         await self.db.flush()
-        await self.db.commit()
         await self.db.refresh(obj)
         return self.serialize(obj)
 
@@ -168,7 +166,6 @@ class DealCrudService:
             if hasattr(obj, "modifier_id"):
                 obj.modifier_id = user_id
         await self.db.flush()
-        await self.db.commit()
         return {"deleted": len(rows), "ids": ids}
 
     def meta(self) -> list[dict[str, Any]]:

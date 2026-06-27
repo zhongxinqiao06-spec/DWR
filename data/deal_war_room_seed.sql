@@ -858,7 +858,8 @@ CREATE TABLE `deal_vendor_advisor_agent` (
   `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
-  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '运行配置档案ID',
+  `is_primary` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否主Agent',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -881,7 +882,8 @@ CREATE TABLE `deal_buyer_opponent_agent` (
   `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
-  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '运行配置档案ID',
+  `is_primary` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否主Agent',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -902,7 +904,7 @@ CREATE TABLE `deal_review_agent` (
   `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
-  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '运行配置档案ID',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -1055,15 +1057,15 @@ CREATE TABLE `deal_rag_profile` (
 
 CREATE TABLE `deal_agent_runtime_profile` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `profile_code` VARCHAR(100) NOT NULL COMMENT 'Runtime Profile编码',
-  `profile_name` VARCHAR(120) NOT NULL COMMENT 'Runtime Profile名称',
+  `profile_code` VARCHAR(100) NOT NULL COMMENT '运行档案编码',
+  `profile_name` VARCHAR(120) NOT NULL COMMENT '运行档案名称',
   `agent_camp` VARCHAR(40) NOT NULL DEFAULT 'shared' COMMENT '适用阵营',
   `model_param_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '模型参数ID',
   `prompt_template_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Prompt模板ID',
   `output_schema_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '输出SchemaID',
   `skill_dag_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'SkillDAG ID',
-  `rag_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'RAG Profile ID',
-  `mcp_policy_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'MCP Policy ID',
+  `rag_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'RAG 调度ID',
+  `mcp_policy_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'MCP 策略ID',
   `runtime_config_json` JSON DEFAULT NULL COMMENT '运行配置',
   `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
@@ -1078,7 +1080,7 @@ CREATE TABLE `deal_agent_runtime_profile` (
   UNIQUE KEY `uk_deal_runtime_profile_code` (`profile_code`),
   KEY `idx_deal_runtime_profile_camp` (`agent_camp`),
   KEY `idx_deal_runtime_profile_model_param` (`model_param_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent Runtime Profile';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent 运行配置档案';
 
 CREATE TABLE `deal_agent_run_task` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -1087,7 +1089,7 @@ CREATE TABLE `deal_agent_run_task` (
   `agent_type` VARCHAR(60) NOT NULL COMMENT 'Agent类型',
   `agent_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Agent ID',
   `scenario` VARCHAR(80) DEFAULT NULL COMMENT '运行场景',
-  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Runtime Profile ID',
+  `runtime_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '运行配置档案ID',
   `task_status` VARCHAR(40) NOT NULL DEFAULT 'pending' COMMENT '任务状态',
   `input_ref` VARCHAR(200) DEFAULT NULL COMMENT '输入引用',
   `output_ref` VARCHAR(200) DEFAULT NULL COMMENT '输出引用',
@@ -1145,7 +1147,7 @@ CREATE TABLE `deal_rag_run` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `run_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '运行任务ID',
   `run_code` VARCHAR(80) DEFAULT NULL COMMENT '运行编码',
-  `profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'RAG Profile ID',
+  `profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'RAG 调度ID',
   `project_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '项目ID',
   `query_text` VARCHAR(500) NOT NULL COMMENT '检索问题',
   `collection_ids_json` JSON DEFAULT NULL COMMENT '集合ID',
@@ -1376,11 +1378,50 @@ VALUES
 (24,'Agent 角色配置','工具权限配置','/deal/agent-config/tool-permissions','deal:agent-config:tool-permission:view','P0','views/DealWarRoom/AgentConfig/ToolPermission',24),
 (25,'Agent 角色配置','模型参数配置','/deal/agent-config/model-params','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelParam',25),
 (26,'Agent 角色配置','输出 Schema 配置','/deal/agent-config/output-schemas','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/OutputSchema',26),
-(27,'Agent 角色配置','模型供应商配置','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
+(27,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
 (28,'Agent 角色配置','Skill DAG 编排','/deal/agent-config/skill-dags','deal:agent-config:skill-dag:view','P0','views/DealWarRoom/AgentConfig/SkillDag',28),
 (29,'Agent 角色配置','RAG 调度配置','/deal/agent-config/rag-profiles','deal:agent-config:rag-profile:view','P0','views/DealWarRoom/AgentConfig/RagProfile',29),
 (30,'Agent 角色配置','MCP 管理','/deal/agent-config/tool-permissions','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/ToolPermission',30),
 (31,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',31);
+
+-- Normalize route permissions after Agent menu consolidation.
+DELETE FROM `deal_route_permission`;
+INSERT INTO `deal_route_permission`
+(`id`,`menu_level_1`,`menu_level_2`,`route_path`,`permission_code`,`stage`,`component_path`,`sort`)
+VALUES
+(1,'数据管理','项目材料库','/deal/data/materials','deal:data:material:view','P0','views/DealWarRoom/Data/MaterialLibrary',1),
+(2,'数据管理','爬虫数据挖掘','/deal/data/crawler-mining','deal:data:crawler-mining:view','P1','views/DealWarRoom/Data/CrawlerMining',2),
+(3,'数据管理','历史项目库','/deal/data/history-projects','deal:data:history-project:view','P0','views/DealWarRoom/Data/HistoryProject',3),
+(4,'数据管理','向量库管理','/deal/data/vector-store','deal:data:vector-store:view','P1','views/DealWarRoom/Data/VectorStore',4),
+(5,'数据管理','数据清洗规则','/deal/data/cleaning-rules','deal:data:cleaning-rule:view','P1','views/DealWarRoom/Data/CleaningRule',5),
+(6,'乙方作战配置','乙方角色画像','/deal/vendor/role-profiles','deal:vendor:role-profile:view','P0','views/DealWarRoom/VendorConfig/RoleProfile',6),
+(7,'乙方作战配置','技术能力配置','/deal/vendor/technical-capabilities','deal:vendor:technical-capability:view','P0','views/DealWarRoom/VendorConfig/TechnicalCapability',7),
+(8,'乙方作战配置','交付能力配置','/deal/vendor/delivery-capabilities','deal:vendor:delivery-capability:view','P0','views/DealWarRoom/VendorConfig/DeliveryCapability',8),
+(9,'乙方作战配置','成本报价模型','/deal/vendor/cost-pricing-models','deal:vendor:cost-pricing:view','P0','views/DealWarRoom/VendorConfig/CostPricingModel',9),
+(10,'乙方作战配置','法务红线配置','/deal/vendor/legal-redlines','deal:vendor:legal-redline:view','P0','views/DealWarRoom/VendorConfig/LegalRedline',10),
+(11,'乙方作战配置','销售让步策略','/deal/vendor/sales-concessions','deal:vendor:sales-concession:view','P0','views/DealWarRoom/VendorConfig/SalesConcession',11),
+(12,'乙方作战配置','总经理决策偏好','/deal/vendor/executive-preferences','deal:vendor:executive-preference:view','P0','views/DealWarRoom/VendorConfig/ExecutivePreference',12),
+(13,'甲方对抗配置','甲方画像模板','/deal/buyer/profile-templates','deal:buyer:profile-template:view','P0','views/DealWarRoom/BuyerConfig/ProfileTemplate',13),
+(14,'甲方对抗配置','压价策略配置','/deal/buyer/price-pressure-strategies','deal:buyer:price-pressure:view','P0','views/DealWarRoom/BuyerConfig/PricePressure',14),
+(15,'甲方对抗配置','压周期策略配置','/deal/buyer/schedule-pressure-strategies','deal:buyer:schedule-pressure:view','P0','views/DealWarRoom/BuyerConfig/SchedulePressure',15),
+(16,'甲方对抗配置','扩范围策略配置','/deal/buyer/scope-expansion-strategies','deal:buyer:scope-expansion:view','P0','views/DealWarRoom/BuyerConfig/ScopeExpansion',16),
+(17,'甲方对抗配置','验收施压策略','/deal/buyer/acceptance-pressure-strategies','deal:buyer:acceptance-pressure:view','P0','views/DealWarRoom/BuyerConfig/AcceptancePressure',17),
+(18,'甲方对抗配置','付款施压策略','/deal/buyer/payment-pressure-strategies','deal:buyer:payment-pressure:view','P0','views/DealWarRoom/BuyerConfig/PaymentPressure',18),
+(19,'甲方对抗配置','质疑话术库','/deal/buyer/challenge-scripts','deal:buyer:challenge-script:view','P0','views/DealWarRoom/BuyerConfig/ChallengeScript',19),
+(20,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',20),
+(21,'Agent 角色配置','能力编排中心','/deal/agent-config/capabilities','deal:agent-config:capability:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',21),
+(22,'Agent 角色配置','Agent 编排中心','/deal/agent-config/orchestration','deal:agent-config:orchestration:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',22),
+(23,'Agent 角色配置','乙方顾问 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:vendor-advisor:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',23),
+(24,'Agent 角色配置','甲方对抗 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:buyer-opponent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',24),
+(25,'Agent 角色配置','裁判复盘 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:review-agent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',25),
+(26,'Agent 角色配置','运行配置档案权限','/deal/agent-config/orchestration','deal:agent-config:runtime-profile:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',26),
+(27,'Agent 角色配置','模型参数权限','/deal/agent-config/model-providers','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
+(28,'Agent 角色配置','Prompt 权限','/deal/agent-config/capabilities','deal:agent-config:prompt:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',28),
+(29,'Agent 角色配置','输出 Schema 权限','/deal/agent-config/capabilities','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',29),
+(30,'Agent 角色配置','Skill DAG 权限','/deal/agent-config/capabilities','deal:agent-config:skill-dag:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',30),
+(31,'Agent 角色配置','RAG 调度权限','/deal/agent-config/capabilities','deal:agent-config:rag-profile:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',31),
+(32,'Agent 角色配置','MCP 管理权限','/deal/agent-config/capabilities','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',32),
+(33,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',33);
 
 INSERT INTO `deal_opportunity_project`
 (`id`,`project_name`,`customer_name`,`customer_industry`,`customer_type`,`budget_range`,`expected_amount`,`expected_cycle_days`,`project_stage`,`source_channel`,`summary`,`sort`)
@@ -1664,24 +1705,24 @@ VALUES
 INSERT INTO `deal_agent_runtime_profile`
 (`id`,`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`runtime_config_json`,`enabled`,`sort`)
 VALUES
-(1,'vendor_default_runtime','乙方顾问默认 Runtime','vendor',1,1,1,1,1,1,'{"stream":true,"jsonMode":true}',1,1),
-(2,'buyer_default_runtime','甲方对抗默认 Runtime','buyer',2,2,2,2,1,2,'{"stream":true,"pressureTypes":["price","schedule","scope","acceptance","payment","challenge"]}',1,2),
-(3,'review_default_runtime','裁判复盘默认 Runtime','review',1,3,3,3,1,3,'{"stream":true,"jsonMode":true}',1,3);
+(1,'vendor_default_runtime','乙方顾问默认运行配置','vendor',1,1,1,1,1,1,'{"stream":true,"jsonMode":true}',1,1),
+(2,'buyer_default_runtime','甲方对抗默认运行配置','buyer',2,2,2,2,1,2,'{"stream":true,"pressureTypes":["price","schedule","scope","acceptance","payment","challenge"]}',1,2),
+(3,'review_default_runtime','裁判复盘默认运行配置','review',1,3,3,3,1,3,'{"stream":true,"jsonMode":true}',1,3);
 
 INSERT INTO `deal_vendor_advisor_agent`
-(`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
+(`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`sort`)
 VALUES
-(1,'技术顾问 Agent','technical',1,1,1,1,1,1,1),
-(2,'交付顾问 Agent','delivery',2,1,1,1,1,1,2),
-(3,'财务顾问 Agent','finance',3,1,1,1,1,1,3),
-(4,'法务顾问 Agent','legal',4,1,1,1,1,1,4),
-(5,'销售顾问 Agent','sales',5,1,1,1,1,1,5),
-(6,'总经理决策 Agent','executive',6,1,1,1,1,1,6);
+(1,'技术顾问 Agent','technical',1,1,1,1,1,0,1,1),
+(2,'交付顾问 Agent','delivery',2,1,1,1,1,0,1,2),
+(3,'财务顾问 Agent','finance',3,1,1,1,1,0,1,3),
+(4,'法务顾问 Agent','legal',4,1,1,1,1,0,1,4),
+(5,'销售顾问 Agent','sales',5,1,1,1,1,0,1,5),
+(6,'总经理决策 Agent','executive',6,1,1,1,1,1,1,6);
 
 INSERT INTO `deal_buyer_opponent_agent`
-(`id`,`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
+(`id`,`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`sort`)
 VALUES
-(1,'强势采购甲方对抗 Agent',1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,2,1,1);
+(1,'强势采购甲方对抗 Agent',1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,2,1,1,1);
 
 INSERT INTO `deal_review_agent`
 (`id`,`agent_name`,`review_dimensions_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)

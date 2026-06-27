@@ -139,9 +139,7 @@ const providerModelCount = (providerId: number) =>
 const displayInitial = (text: string) => (text || '?').trim().slice(0, 1).toUpperCase()
 
 const deploymentLabel = (deployment: any) => {
-  const provider = providerMap.value[deployment.provider_id]
-  const providerName = provider?.provider_name || provider?.provider_code || '未绑定供应商'
-  return `${providerName} / ${deployment.model_name || deployment.model_code}`
+  return deployment.model_name || deployment.model_code || `#${deployment.id}`
 }
 
 const selectDeployment = (deployment: any) => {
@@ -365,7 +363,7 @@ onMounted(loadData)
     <div class="model-console-header">
       <div>
         <div class="deal-page-kicker">Agent 角色配置</div>
-        <h2>模型供应商配置</h2>
+        <h2>模型与密钥</h2>
         <p>选择供应商后从可用模型下拉中配置 Key，可上传本地图标到 MinIO 并做聊天测试。</p>
       </div>
       <div class="header-actions">

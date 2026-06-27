@@ -48,6 +48,7 @@ class AgentBinding:
     agent_payload: dict[str, Any]
     runtime_profile: EffectiveRuntimeProfile | agent_models.DealAgentRuntimeProfile
     runtime_profile_source: str
+    is_primary: int = 0
 
     def event_payload(self) -> dict[str, Any]:
         return {
@@ -55,6 +56,7 @@ class AgentBinding:
             "agent_name": self.agent_name,
             "agent_type": self.agent_type,
             "advisor_type": self.advisor_type,
+            "is_primary": self.is_primary,
             "runtime_profile_id": getattr(self.runtime_profile, "id", None),
             "runtime_profile_name": getattr(self.runtime_profile, "profile_name", None),
             "runtime_profile_source": self.runtime_profile_source,
@@ -188,10 +190,17 @@ class DealAgentRuntime:
             for agent in agent_bindings:
                 yield await emit("agent_started", payload_json={"scenario": scenario}, agent=agent)
                 agent_output: dict[str, Any] | None = None
+                agent_payload = payload
+                if agent.is_primary == 1 and agent_outputs:
+                    agent_payload = {
+                        **payload,
+                        "agent_outputs": agent_outputs,
+                        "primary_decision_context": agent_outputs,
+                    }
                 async for runtime_event in self._execute_agent(
                     project=project,
                     scenario=scenario,
-                    payload=payload,
+                    payload=agent_payload,
                     task=task,
                     run_code=run_code,
                     agent=agent,
@@ -218,7 +227,6 @@ class DealAgentRuntime:
             }
             run_data = DealCrudService.serialize(task)
             done_event = await emit("done", payload_json={"output": output, "run": run_data})
-            await self.db.commit()
             yield done_event
         except Exception as exc:  # noqa: BLE001
             task.task_status = "failed"
@@ -226,7 +234,6 @@ class DealAgentRuntime:
             task.finished_at = datetime.now()
             run_data = DealCrudService.serialize(task)
             error_event = await emit("error", payload_json={"message": str(exc), "trace_id": run_code, "run": run_data})
-            await self.db.commit()
             yield error_event
 
     async def _execute_agent(
@@ -370,12 +377,17 @@ class DealAgentRuntime:
         explicit_profile = await self._resolve_payload_runtime_profile(payload)
         selected_ids = self._normalize_ids(payload.get(spec["payload_key"]))
 
-        sql = select(spec["model"]).where(spec["model"].is_delete == false())
-        if selected_ids:
-            sql = sql.where(spec["model"].id.in_(selected_ids))
-        else:
-            sql = sql.where(spec["model"].enabled == 1, spec["model"].status == 1)
-        agents = (await self.db.scalars(sql.order_by(spec["model"].sort.asc(), spec["model"].id.asc()))).all()
+        agents = (
+            await self.db.scalars(
+                select(spec["model"])
+                .where(
+                    spec["model"].is_delete == false(),
+                    spec["model"].enabled == 1,
+                    spec["model"].status == 1,
+                )
+                .order_by(spec["model"].sort.asc(), spec["model"].id.asc())
+            )
+        ).all()
         if not agents:
             raise ValueError(f"未配置可用的{spec['title']}，请先在 Agent 编排中心启用配置")
         if selected_ids:
@@ -383,7 +395,23 @@ class DealAgentRuntime:
             missing_ids = [item for item in selected_ids if item not in found_ids]
             if missing_ids:
                 raise ValueError(f"选择的{spec['title']}不可用或已停用: {missing_ids}")
-            agents = [item for item in agents if item.enabled == 1 and item.status == 1]
+            selected_id_set = set(selected_ids)
+            selected_agents = [item for item in agents if item.id in selected_id_set]
+            if spec.get("requires_primary"):
+                primary_agents = self._primary_agents(agents)
+                if len(primary_agents) != 1:
+                    raise ValueError(f"{spec['title']}必须配置且只能配置一个启用主 Agent")
+                primary_agent = primary_agents[0]
+                if primary_agent.id not in selected_id_set:
+                    selected_agents.append(primary_agent)
+            agents = selected_agents
+
+        if spec.get("requires_primary"):
+            primary_agents = self._primary_agents(agents)
+            if len(primary_agents) != 1:
+                raise ValueError(f"{spec['title']}必须配置且只能配置一个启用主 Agent")
+            primary_agent_id = primary_agents[0].id
+            agents = [item for item in agents if item.id != primary_agent_id] + [primary_agents[0]]
 
         default_profile = await self._default_runtime_profile(spec["camp"])
         bindings: list[AgentBinding] = []
@@ -399,9 +427,14 @@ class DealAgentRuntime:
                     agent_payload=DealCrudService.serialize(agent),
                     runtime_profile=profile,
                     runtime_profile_source=source,
+                    is_primary=1 if getattr(agent, "is_primary", 0) == 1 else 0,
                 )
             )
         return bindings
+
+    @staticmethod
+    def _primary_agents(agents: list[Any]) -> list[Any]:
+        return [agent for agent in agents if getattr(agent, "is_primary", 0) == 1]
 
     async def _resolve_payload_runtime_profile(
         self,
@@ -413,7 +446,7 @@ class DealAgentRuntime:
         profile = await self.db.get(agent_models.DealAgentRuntimeProfile, int(profile_id))
         if profile and not profile.is_delete and profile.enabled == 1 and profile.status == 1:
             return profile
-        raise ValueError(f"指定的 Runtime Profile 不可用: {profile_id}")
+        raise ValueError(f"指定的运行配置档案不可用: {profile_id}")
 
     async def _effective_profile(
         self,
@@ -431,7 +464,7 @@ class DealAgentRuntime:
             if profile and not profile.is_delete and profile.enabled == 1 and profile.status == 1:
                 return profile, "agent.runtime_profile_id"
             if strict:
-                raise ValueError(f"{agent.agent_name} 绑定的 Runtime Profile 不可用: {agent.runtime_profile_id}")
+                raise ValueError(f"{agent.agent_name} 绑定的运行配置档案不可用: {agent.runtime_profile_id}")
 
         legacy_profile = self._legacy_profile(agent, camp)
         if legacy_profile:
@@ -440,7 +473,7 @@ class DealAgentRuntime:
         if default_profile:
             return default_profile, "camp.default_runtime_profile"
 
-        raise ValueError(f"{agent.agent_name} 缺少可用 Runtime Profile")
+        raise ValueError(f"{agent.agent_name} 缺少可用运行配置档案")
 
     def _legacy_profile(self, agent: Any, camp: str) -> EffectiveRuntimeProfile | None:
         legacy_fields = {
@@ -453,7 +486,7 @@ class DealAgentRuntime:
         return EffectiveRuntimeProfile(
             id=None,
             profile_code=f"legacy-agent-{agent.id}",
-            profile_name=f"{agent.agent_name} Legacy Runtime",
+            profile_name=f"{agent.agent_name} 兼容旧运行配置",
             agent_camp=camp,
             **legacy_fields,
         )
@@ -505,6 +538,8 @@ class DealAgentRuntime:
             "skill_results": skill_results,
             "output_schema": output_schema.schema_json if output_schema else None,
         }
+        if agent.is_primary == 1:
+            user_payload["prior_agent_outputs"] = payload.get("agent_outputs") or []
         return [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False, default=str)},
@@ -681,6 +716,7 @@ class DealAgentRuntime:
                 "agent_type": "vendor_advisor",
                 "camp": "vendor",
                 "title": "乙方顾问 Agent",
+                "requires_primary": True,
             },
             "pressure_test": {
                 "model": agent_models.DealBuyerOpponentAgent,
@@ -688,6 +724,7 @@ class DealAgentRuntime:
                 "agent_type": "buyer_opponent",
                 "camp": "buyer",
                 "title": "甲方对抗 Agent",
+                "requires_primary": True,
             },
             "decision_report": {
                 "model": agent_models.DealReviewAgent,
@@ -695,6 +732,7 @@ class DealAgentRuntime:
                 "agent_type": "review_agent",
                 "camp": "review",
                 "title": "裁判复盘 Agent",
+                "requires_primary": False,
             },
         }
         return mapping.get(scenario, mapping["vendor_assessment"])
@@ -718,11 +756,17 @@ class DealAgentRuntime:
     @staticmethod
     def _default_system_prompt(scenario: str, agent: AgentBinding) -> str:
         if scenario == "pressure_test":
-            return "你是模拟甲方对抗 Agent，负责压价、压周期、扩范围、卡验收、压付款和质疑报价。"
+            prompt = "你是模拟甲方对抗 Agent，负责压价、压周期、扩范围、卡验收、压付款和质疑报价。"
+            if agent.is_primary == 1:
+                prompt += " 你是甲方主 Agent，请综合前序 Agent 输出，给出甲方最终施压动作和谈判立场。"
+            return prompt
         if scenario == "decision_report":
             return "你是裁判复盘 Agent，负责基于对抗过程生成接单决策、报价策略、让步路径和风险红线。"
         advisor = agent.advisor_type or "综合"
-        return f"你是乙方{advisor}顾问 Agent，负责支持真实乙方用户做项目接单决策。"
+        prompt = f"你是乙方{advisor}顾问 Agent，负责支持真实乙方用户做项目接单决策。"
+        if agent.is_primary == 1:
+            prompt += " 你是乙方主 Agent，请综合前序顾问输出，给出乙方最终接单判断、底线和行动建议。"
+        return prompt
 
     @staticmethod
     def _vendor_default_sections(
@@ -832,16 +876,46 @@ class DealAgentRuntime:
                     result[advisor_type] = output.get(advisor_type) or output.get("assessment") or result[advisor_type]
             result["agent_outputs"] = agent_outputs
             result["llm_text"] = "\n".join((item.get("output") or {}).get("llm_text") or "" for item in agent_outputs).strip()
+            primary_item = self._primary_agent_output(agent_outputs)
+            primary_output = (primary_item or {}).get("output") or {}
+            result["primary_agent"] = self._agent_summary(primary_item)
+            result["primary_decision"] = (
+                primary_output.get("decision")
+                or primary_output.get("executive")
+                or primary_output.get("assessment")
+            )
             return result
 
         if scenario == "pressure_test":
-            primary = (agent_outputs[0].get("output") if agent_outputs else {}) or {}
+            primary_item = self._primary_agent_output(agent_outputs) or (agent_outputs[0] if agent_outputs else {})
+            primary = dict((primary_item.get("output") if primary_item else {}) or {})
             primary["agent_outputs"] = agent_outputs
+            primary["primary_agent"] = self._agent_summary(primary_item)
+            primary["primary_action"] = primary.get("buyer_action") or primary.get("pressure_level")
             return primary
 
         if scenario == "decision_report":
-            primary = (agent_outputs[0].get("output") if agent_outputs else {}) or {}
+            primary_item = agent_outputs[0] if agent_outputs else {}
+            primary = dict((primary_item.get("output") if primary_item else {}) or {})
             primary["agent_outputs"] = agent_outputs
+            primary["primary_agent"] = self._agent_summary(primary_item)
+            primary["primary_decision"] = primary.get("decision")
             return primary
 
         return {"agent_outputs": agent_outputs, "payload": payload}
+
+    @staticmethod
+    def _primary_agent_output(agent_outputs: list[dict[str, Any]]) -> dict[str, Any] | None:
+        return next((item for item in agent_outputs if item.get("is_primary") == 1), None)
+
+    @staticmethod
+    def _agent_summary(agent_output: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not agent_output:
+            return None
+        return {
+            "agent_id": agent_output.get("agent_id"),
+            "agent_name": agent_output.get("agent_name"),
+            "agent_type": agent_output.get("agent_type"),
+            "advisor_type": agent_output.get("advisor_type"),
+            "is_primary": agent_output.get("is_primary"),
+        }

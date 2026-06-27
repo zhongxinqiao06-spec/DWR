@@ -40,11 +40,13 @@ def register_crud_routes(router: APIRouter, service_cls: Type[DealCrudService]) 
         data: dict = Body(default_factory=dict),
         auth: Auth = Depends(AllUserAuth()),
     ):
-        return SuccessResponse(await service_cls(auth.db).create_record(resource, data, auth.user.id))
+        user_id = auth.user.id
+        return SuccessResponse(await service_cls(auth.db).create_record(resource, data, user_id))
 
     @router.delete("/{resource}", summary="Delete DealWarRoom module resources")
     async def delete_resource(resource: str, ids: IdList = Depends(), auth: Auth = Depends(AllUserAuth())):
-        return SuccessResponse(await service_cls(auth.db).delete_records(resource, ids.ids, auth.user.id))
+        user_id = auth.user.id
+        return SuccessResponse(await service_cls(auth.db).delete_records(resource, ids.ids, user_id))
 
     @router.put("/{resource}/{data_id}", summary="Update DealWarRoom module resource")
     async def update_resource(
@@ -53,7 +55,8 @@ def register_crud_routes(router: APIRouter, service_cls: Type[DealCrudService]) 
         data: dict = Body(default_factory=dict),
         auth: Auth = Depends(AllUserAuth()),
     ):
-        return SuccessResponse(await service_cls(auth.db).update_record(resource, data_id, data, auth.user.id))
+        user_id = auth.user.id
+        return SuccessResponse(await service_cls(auth.db).update_record(resource, data_id, data, user_id))
 
     @router.get("/{resource}/{data_id}", summary="Get DealWarRoom module resource detail")
     async def get_resource(resource: str, data_id: int, auth: Auth = Depends(AllUserAuth())):

@@ -57,7 +57,6 @@ class DealWorkbenchService(DealCrudService):
             user_id,
         )
         assessment_data = self.serialize(assessment)
-        await self.db.commit()
         return {"task": runtime_result.get("run"), "assessment": assessment_data, "events": runtime_result.get("events")}
 
     async def run_pressure_test(
@@ -92,7 +91,6 @@ class DealWorkbenchService(DealCrudService):
             user_id,
         )
         pressure_data = self.serialize(pressure)
-        await self.db.commit()
         return {"task": runtime_result.get("run"), "pressureTest": pressure_data, "events": runtime_result.get("events")}
 
     async def create_intervention(
@@ -119,7 +117,6 @@ class DealWorkbenchService(DealCrudService):
             user_id,
         )
         data = self.serialize(intervention)
-        await self.db.commit()
         return data
 
     async def create_round(
@@ -153,7 +150,6 @@ class DealWorkbenchService(DealCrudService):
             round_id=row.id,
         )
         data = self.serialize(row)
-        await self.db.commit()
         return data
 
     async def generate_decision_report(
@@ -189,7 +185,6 @@ class DealWorkbenchService(DealCrudService):
             user_id,
         )
         report_data = self.serialize(report)
-        await self.db.commit()
         return {"task": runtime_result.get("run"), "report": report_data, "events": runtime_result.get("events")}
 
     async def summary(self, project_id: int) -> dict[str, Any]:

@@ -32,7 +32,8 @@ async def run_vendor_assessment(
     auth: Auth = Depends(AllUserAuth()),
 ):
     try:
-        return SuccessResponse(await DealWorkbenchService(auth.db).run_vendor_assessment(project_id, data, auth.user.id))
+        user_id = auth.user.id
+        return SuccessResponse(await DealWorkbenchService(auth.db).run_vendor_assessment(project_id, data, user_id))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -44,7 +45,8 @@ async def run_pressure_test(
     auth: Auth = Depends(AllUserAuth()),
 ):
     try:
-        return SuccessResponse(await DealWorkbenchService(auth.db).run_pressure_test(project_id, data, auth.user.id))
+        user_id = auth.user.id
+        return SuccessResponse(await DealWorkbenchService(auth.db).run_pressure_test(project_id, data, user_id))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -55,7 +57,8 @@ async def create_intervention(
     data: dict = Body(default_factory=dict),
     auth: Auth = Depends(AllUserAuth()),
 ):
-    return SuccessResponse(await DealWorkbenchService(auth.db).create_intervention(project_id, data, auth.user.id))
+    user_id = auth.user.id
+    return SuccessResponse(await DealWorkbenchService(auth.db).create_intervention(project_id, data, user_id))
 
 
 @app.post("/projects/{project_id}/rounds", summary="Create confrontation round")
@@ -64,7 +67,8 @@ async def create_round(
     data: dict = Body(default_factory=dict),
     auth: Auth = Depends(AllUserAuth()),
 ):
-    return SuccessResponse(await DealWorkbenchService(auth.db).create_round(project_id, data, auth.user.id))
+    user_id = auth.user.id
+    return SuccessResponse(await DealWorkbenchService(auth.db).create_round(project_id, data, user_id))
 
 
 @app.post("/projects/{project_id}/decision-reports/generate", summary="Generate decision report")
@@ -74,7 +78,8 @@ async def generate_decision_report(
     auth: Auth = Depends(AllUserAuth()),
 ):
     try:
-        return SuccessResponse(await DealWorkbenchService(auth.db).generate_decision_report(project_id, data, auth.user.id))
+        user_id = auth.user.id
+        return SuccessResponse(await DealWorkbenchService(auth.db).generate_decision_report(project_id, data, user_id))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -87,10 +92,11 @@ async def _stream_project_runtime(
     data: dict,
 ) -> StreamingResponse:
     redis = getattr(request.app.state, "redis", None)
+    user_id = auth.user.id
 
     async def event_generator():
         runtime = DealAgentRuntime(auth.db, redis)
-        async for event in runtime.stream_scenario(project_id, scenario, data, auth.user.id, True):
+        async for event in runtime.stream_scenario(project_id, scenario, data, user_id, True):
             yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

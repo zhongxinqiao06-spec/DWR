@@ -25,7 +25,8 @@ async def create_agent_run(data: dict = Body(default_factory=dict), auth: Auth =
     scenario = data.get("scenario") or "vendor_assessment"
     if not project_id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="project_id is required")
-    result = await DealAgentRuntime(auth.db).run_scenario(int(project_id), scenario, data, auth.user.id, False)
+    user_id = auth.user.id
+    result = await DealAgentRuntime(auth.db).run_scenario(int(project_id), scenario, data, user_id, False)
     return SuccessResponse(result)
 
 
@@ -40,10 +41,11 @@ async def stream_agent_run(
     if not project_id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="project_id is required")
     redis = getattr(request.app.state, "redis", None)
+    user_id = auth.user.id
 
     async def event_generator():
         runtime = DealAgentRuntime(auth.db, redis)
-        async for event in runtime.stream_scenario(int(project_id), scenario, data, auth.user.id, True):
+        async for event in runtime.stream_scenario(int(project_id), scenario, data, user_id, True):
             yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
