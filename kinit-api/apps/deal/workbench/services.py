@@ -17,11 +17,35 @@ class DealWorkbenchService(DealCrudService):
         super().__init__(db, WORKBENCH_RESOURCE_SPECS)
         self.runtime = DealAgentRuntime(db)
 
-    async def _project_payload(self, project_id: int) -> dict[str, Any]:
+    async def _get_project(self, project_id: int) -> models.DealOpportunityProject:
         project = await self.db.get(models.DealOpportunityProject, project_id)
         if project is None or project.is_delete:
             raise ValueError("项目不存在")
-        return self.serialize(project)
+        return project
+
+    async def _project_payload(self, project_id: int) -> dict[str, Any]:
+        return self.serialize(await self._get_project(project_id))
+
+    async def _set_project_stage(self, project_id: int, stage: str) -> None:
+        project = await self._get_project(project_id)
+        project.project_stage = stage
+        await self.db.flush()
+
+    async def _serialize_fresh(self, row: Any) -> dict[str, Any]:
+        await self.db.flush()
+        await self.db.refresh(row)
+        return self.serialize(row)
+
+    @staticmethod
+    def _stage_from_round_result(round_result: str | None) -> str:
+        mapping = {
+            "buyer_accepted": "accepted",
+            "buyer_rejected": "rejected",
+            "buyer_terminated": "terminated",
+            "vendor_stopped": "terminated",
+            "judge_stopped": "terminated",
+        }
+        return mapping.get(round_result or "", "negotiating")
 
     async def run_vendor_assessment(
         self,
@@ -31,6 +55,7 @@ class DealWorkbenchService(DealCrudService):
     ) -> dict[str, Any]:
         await self._project_payload(project_id)
         runtime_result = await self.runtime.run_scenario(project_id, "vendor_assessment", payload, user_id, False)
+        await self._set_project_stage(project_id, "negotiating")
         result = runtime_result.get("output") or {}
         assessment = models.DealVendorInitialAssessment(
             project_id=project_id,
@@ -56,7 +81,7 @@ class DealWorkbenchService(DealCrudService):
             assessment.id,
             user_id,
         )
-        assessment_data = self.serialize(assessment)
+        assessment_data = await self._serialize_fresh(assessment)
         return {"task": runtime_result.get("run"), "assessment": assessment_data, "events": runtime_result.get("events")}
 
     async def run_pressure_test(
@@ -67,6 +92,7 @@ class DealWorkbenchService(DealCrudService):
     ) -> dict[str, Any]:
         await self._project_payload(project_id)
         runtime_result = await self.runtime.run_scenario(project_id, "pressure_test", payload, user_id, False)
+        await self._set_project_stage(project_id, "negotiating")
         result = runtime_result.get("output") or {}
         pressure = models.DealBuyerPressureTest(
             project_id=project_id,
@@ -90,7 +116,7 @@ class DealWorkbenchService(DealCrudService):
             pressure.id,
             user_id,
         )
-        pressure_data = self.serialize(pressure)
+        pressure_data = await self._serialize_fresh(pressure)
         return {"task": runtime_result.get("run"), "pressureTest": pressure_data, "events": runtime_result.get("events")}
 
     async def create_intervention(
@@ -116,7 +142,7 @@ class DealWorkbenchService(DealCrudService):
             intervention.id,
             user_id,
         )
-        data = self.serialize(intervention)
+        data = await self._serialize_fresh(intervention)
         return data
 
     async def create_round(
@@ -139,6 +165,7 @@ class DealWorkbenchService(DealCrudService):
         row = models.DealConfrontationRound(**data)
         self.db.add(row)
         await self.db.flush()
+        await self._set_project_stage(project_id, self._stage_from_round_result(row.round_result))
         await self._trace(
             project_id,
             None,
@@ -149,7 +176,7 @@ class DealWorkbenchService(DealCrudService):
             user_id,
             round_id=row.id,
         )
-        data = self.serialize(row)
+        data = await self._serialize_fresh(row)
         return data
 
     async def generate_decision_report(
@@ -160,6 +187,7 @@ class DealWorkbenchService(DealCrudService):
     ) -> dict[str, Any]:
         await self._project_payload(project_id)
         runtime_result = await self.runtime.run_scenario(project_id, "decision_report", payload, user_id, False)
+        await self._set_project_stage(project_id, "reported")
         result = runtime_result.get("output") or {}
         report = models.DealIntakeDecisionReport(
             project_id=project_id,
@@ -184,7 +212,7 @@ class DealWorkbenchService(DealCrudService):
             report.id,
             user_id,
         )
-        report_data = self.serialize(report)
+        report_data = await self._serialize_fresh(report)
         return {"task": runtime_result.get("run"), "report": report_data, "events": runtime_result.get("events")}
 
     async def summary(self, project_id: int) -> dict[str, Any]:

@@ -127,7 +127,6 @@ class ModelGatewayService:
             key_row = await self.db.get(agent_models.DealModelApiKey, deployment.api_key_id)
             if key_row and not key_row.is_delete and key_row.status == 1:
                 api_key = os.getenv(key_row.env_var_name) if key_row.env_var_name else decrypt_secret(key_row.key_ciphertext)
-                key_row.last_used_at = datetime.now()
         return model_param, deployment, provider, api_key
 
     async def _openai_compatible_stream(
