@@ -182,9 +182,9 @@ export default defineComponent({
                       tabClick(item)
                     }}
                   >
-                    <div>
-                      <Icon icon={item?.meta?.icon}></Icon>
-                    </div>
+                    <span class="dw-menu-icon dw-menu-icon--tab">
+                      <Icon icon={item?.meta?.icon} size={20} />
+                    </span>
                     {!unref(showTitle) ? undefined : (
                       <p class="break-words mt-5px px-2px">{t(item.meta?.title || '')}</p>
                     )}
@@ -229,23 +229,40 @@ export default defineComponent({
   transition: all var(--transition-time-02);
 
   &__item {
+    position: relative;
     color: var(--left-menu-text-color);
     transition: all var(--transition-time-02);
 
     &:hover {
       color: var(--left-menu-text-active-color);
-      // background-color: var(--left-menu-bg-active-color);
+      background: rgba(139, 92, 246, 0.14);
     }
   }
 
   &--collapse {
     color: var(--left-menu-text-color);
-    background-color: var(--left-menu-bg-light-color);
+    background-color: rgba(52, 48, 78, 0.72);
+    border-top: 1px solid var(--dw-divider);
+
+    &:hover {
+      color: var(--dw-electric-purple);
+      background: rgba(139, 92, 246, 0.16) !important;
+    }
   }
 
   .is-active {
-    color: var(--left-menu-text-active-color);
-    background-color: var(--left-menu-bg-active-color);
+    color: #fff;
+    background: linear-gradient(
+      105deg,
+      rgba(139, 92, 246, 0.36) 0%,
+      rgba(88, 72, 148, 0.72) 42%,
+      rgba(46, 42, 72, 0.92) 100%
+    );
+    border: 1px solid rgba(167, 139, 250, 0.42);
+    box-shadow:
+      0 8px 20px rgba(12, 6, 32, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(10px);
   }
 }
 </style>

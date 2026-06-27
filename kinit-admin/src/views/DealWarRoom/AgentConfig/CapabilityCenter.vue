@@ -925,7 +925,7 @@ onBeforeUnmount(() => {
 .capability-layout {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
   gap: 12px;
   min-height: 0;
   overflow: hidden;

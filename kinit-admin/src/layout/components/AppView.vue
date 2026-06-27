@@ -10,17 +10,15 @@ const getCaches = computed((): string[] => {
 </script>
 
 <template>
-  <section
-    :class="[
-      'flex-1 p-[var(--app-content-padding)] w-[calc(100%-var(--app-content-padding)-var(--app-content-padding))] bg-[var(--app-content-bg-color)] dark:bg-[var(--el-bg-color)]'
-    ]"
-  >
-    <router-view>
-      <template #default="{ Component, route }">
-        <keep-alive :include="getCaches">
-          <component :is="Component" :key="route.fullPath" />
-        </keep-alive>
-      </template>
-    </router-view>
+  <section class="dw-main-body flex-1 w-full min-h-0 min-w-0 max-w-full overflow-x-hidden">
+    <div class="dw-page-frame max-w-full min-w-0 overflow-x-hidden">
+      <router-view>
+        <template #default="{ Component, route }">
+          <keep-alive :include="getCaches">
+            <component :is="Component" :key="route.fullPath" />
+          </keep-alive>
+        </template>
+      </router-view>
+    </div>
   </section>
 </template>

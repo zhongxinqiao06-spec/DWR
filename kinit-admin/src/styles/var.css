@@ -2,42 +2,42 @@
   --login-bg-color: #0a0b14;
 
   /* left menu start */
-  --left-menu-max-width: 200px;
+  --left-menu-max-width: 260px;
 
   --left-menu-min-width: 64px;
 
-  --left-menu-bg-color: #001529;
+  --left-menu-bg-color: transparent;
 
-  --left-menu-bg-light-color: #0f2438;
+  --left-menu-bg-light-color: rgba(52, 48, 78, 0.82);
 
-  --left-menu-bg-active-color: var(--el-color-primary);
+  --left-menu-bg-active-color: #8b5cf6;
 
-  --left-menu-text-color: #bfcbd9;
+  --left-menu-text-color: #c8c2dc;
 
-  --left-menu-text-active-color: #fff;
+  --left-menu-text-active-color: #f5f7ff;
 
-  --left-menu-collapse-bg-active-color: var(--el-color-primary);
+  --left-menu-collapse-bg-active-color: #8b5cf6;
   /* left menu end */
 
   /* logo start */
   --logo-height: 50px;
 
-  --logo-title-text-color: #fff;
+  --logo-title-text-color: #f5f7ff;
   /* logo end */
 
   /* header start */
-  --top-header-bg-color: '#fff';
+  --top-header-bg-color: transparent;
 
-  --top-header-text-color: 'inherit';
+  --top-header-text-color: #f5f7ff;
 
-  --top-header-hover-color: #f6f6f6;
+  --top-header-hover-color: rgba(139, 92, 246, 0.16);
 
   --top-tool-height: var(--logo-height);
 
   --top-tool-p-x: 0;
 
   --tags-view-height: 35px;
-  /* header start */
+  /* header end */
 
   /* tab menu start */
   --tab-menu-max-width: 80px;
@@ -49,7 +49,7 @@
 
   --app-content-padding: 0;
 
-  --app-content-bg-color: #f5f7f9;
+  --app-content-bg-color: transparent;
 
   --app-content-bg-color-new: #ffffff;
 

@@ -1,0 +1,368 @@
+:root {
+  /* 基底 - 石墨深蓝灰（中性，非紫） */
+  --dw-bg-base: #161922;
+  --dw-bg-deep: #11131a;
+  --dw-bg-panel: #1d212c;
+  --dw-bg-elevated: #242936;
+  --dw-bg-soft: #2c3242;
+  --dw-bg-mask: rgba(12, 14, 20, 0.78);
+
+  --dw-page-bg: #181c26;
+  --dw-page-bg-deep: #11131a;
+
+  /* 强调色 - 紫（仅按钮/激活/链路） */
+  --dw-purple: #8b5cf6;
+  --dw-purple-light: #a78bfa;
+  --dw-purple-deep: #7c3aed;
+  --dw-neon-purple: #8b5cf6;
+  --dw-electric-purple: #a78bfa;
+  --dw-magenta-purple: #a78bfa;
+
+  --dw-brand-purple: #8b5cf6;
+  --dw-brand-purple-light: #a78bfa;
+  --dw-brand-purple-deep: #7c3aed;
+  --dw-brand-indigo: #818cf8;
+
+  /* 冷色点缀 - 青 */
+  --dw-accent-blue: #38bdf8;
+  --dw-accent-blue-light: #7dd3fc;
+  --dw-accent-cyan: #22d3ee;
+  --dw-blue: #38bdf8;
+  --dw-blue-soft: rgba(56, 189, 248, 0.12);
+  --dw-cyan: #22d3ee;
+
+  --dw-gold: #e8b84a;
+  --dw-gold-light: #f0cc6a;
+  --dw-gold-deep: #c9922e;
+
+  --dw-success: #34d399;
+  --dw-warning: #fbbf24;
+  --dw-error: #f87171;
+
+  --dw-text-main: #eef1f8;
+  --dw-text-sub: #c2c8d8;
+  --dw-text-muted: #8b93a8;
+  --dw-text-dim: #5e6478;
+  --dw-text-inverse: #11131a;
+
+  --dw-shell-bg: rgba(38, 34, 62, 0.95);
+  --dw-shell-bg-soft: rgba(46, 42, 72, 0.92);
+  --dw-shell-bg-light: rgba(56, 52, 84, 0.86);
+
+  --dw-header-bg: rgba(46, 42, 72, 0.97);
+  --dw-header-border: rgba(139, 92, 246, 0.14);
+
+  --dw-sidebar-bg: rgba(38, 34, 62, 0.96);
+  --dw-sidebar-border: rgba(139, 92, 246, 0.12);
+  --dw-tags-bg: rgba(44, 40, 68, 0.96);
+
+  --dw-main-bg: rgba(30, 35, 46, 0.55);
+  --dw-content-bg: rgba(34, 40, 52, 0.78);
+  --dw-surface: rgba(34, 40, 52, 0.94);
+  --dw-surface-soft: rgba(42, 48, 62, 0.9);
+  --dw-surface-hover: rgba(52, 60, 76, 0.92);
+  --dw-surface-white: rgba(255, 255, 255, 0.04);
+  --dw-border: rgba(148, 162, 194, 0.16);
+  --dw-border-strong: rgba(139, 92, 246, 0.34);
+  --dw-border-blue: rgba(56, 189, 248, 0.3);
+
+  --dw-content-area-bg:
+    radial-gradient(circle at 8% 0%, rgba(139, 92, 246, 0.1), transparent 38%),
+    radial-gradient(circle at 96% 4%, rgba(56, 189, 248, 0.06), transparent 36%),
+    linear-gradient(180deg, rgba(30, 35, 46, 0.7) 0%, rgba(22, 26, 35, 0.78) 100%);
+
+  --dw-frame-bg:
+    linear-gradient(165deg, rgba(139, 92, 246, 0.06) 0%, transparent 30%),
+    linear-gradient(180deg, rgba(36, 42, 55, 0.95) 0%, rgba(26, 30, 40, 0.97) 100%);
+
+  --dw-frame-border: rgba(148, 162, 194, 0.16);
+  --dw-frame-border-inner: rgba(200, 210, 230, 0.1);
+  --dw-frame-rim-inset:
+    inset 0 1px 0 rgba(200, 210, 230, 0.1),
+    inset 1px 0 0 rgba(148, 162, 194, 0.06);
+  --dw-frame-shadow:
+    0 16px 40px rgba(6, 8, 14, 0.46),
+    0 4px 12px rgba(0, 0, 0, 0.3),
+    0 0 0 1px rgba(148, 162, 194, 0.08),
+    var(--dw-frame-rim-inset);
+  --dw-frame-radius: 14px;
+
+  /* 卡片 - 中性深灰，仅顶部一抹冷光，强立体 */
+  --dw-card-bg:
+    linear-gradient(180deg, rgba(46, 53, 68, 0.96) 0%, rgba(32, 38, 50, 0.98) 100%);
+  --dw-card-border: rgba(148, 162, 194, 0.16);
+  --dw-card-shadow:
+    0 6px 18px rgba(4, 6, 12, 0.46),
+    0 2px 5px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(200, 210, 230, 0.08),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.26);
+  --dw-card-shadow-hover:
+    0 12px 30px rgba(4, 6, 12, 0.56),
+    0 4px 10px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(200, 210, 230, 0.12),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(139, 92, 246, 0.2);
+
+  --dw-glass-border: var(--dw-border);
+  --dw-glass-border-hover: rgba(139, 92, 246, 0.36);
+  --dw-glass-border-soft: rgba(148, 162, 194, 0.12);
+  --dw-glass-border-gold: rgba(232, 184, 74, 0.26);
+  --dw-glass-highlight: rgba(200, 210, 230, 0.08);
+  --dw-glass-blur: blur(18px) saturate(1.18);
+
+  --dw-neon-border: rgba(139, 92, 246, 0.42);
+  --dw-neon-border-soft: rgba(139, 92, 246, 0.2);
+
+  --dw-divider: rgba(148, 162, 194, 0.12);
+
+  --dw-gradient-brand: linear-gradient(135deg, #6d28d9 0%, #8b5cf6 100%);
+  --dw-gradient-brand-hover: linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%);
+  --dw-gradient-gold: linear-gradient(135deg, #c9922e 0%, #e8b84a 100%);
+  --dw-gradient-active: linear-gradient(90deg, rgba(139, 92, 246, 0.28) 0%, rgba(139, 92, 246, 0.04) 100%);
+  --dw-gradient-flow: linear-gradient(90deg, #8b5cf6 0%, #38bdf8 100%);
+  --dw-gradient-glass: linear-gradient(
+    165deg,
+    rgba(200, 210, 230, 0.04) 0%,
+    transparent 55%
+  );
+  --dw-gradient-glass-deep: linear-gradient(
+    180deg,
+    rgba(36, 42, 55, 0.92) 0%,
+    rgba(26, 30, 40, 0.9) 100%
+  );
+  --dw-gradient-edge: linear-gradient(
+    135deg,
+    rgba(139, 92, 246, 0.4) 0%,
+    rgba(56, 189, 248, 0.28) 100%
+  );
+
+  --dw-glow-purple:
+    0 0 12px rgba(139, 92, 246, 0.28),
+    inset 0 1px 0 rgba(200, 210, 230, 0.12);
+  --dw-glow-purple-strong:
+    0 0 18px rgba(139, 92, 246, 0.4),
+    0 0 32px rgba(124, 58, 237, 0.2),
+    inset 0 1px 0 rgba(200, 210, 230, 0.16);
+  --dw-glow-purple-soft: 0 0 10px rgba(139, 92, 246, 0.2);
+  --dw-glow-blue: 0 0 10px rgba(56, 189, 248, 0.2);
+  --dw-glow-gold: 0 0 10px rgba(232, 184, 74, 0.2);
+  --dw-glow-cyan: 0 0 10px rgba(34, 211, 238, 0.18);
+
+  --dw-shadow-deep:
+    0 14px 36px rgba(6, 8, 14, 0.4),
+    0 0 0 1px rgba(148, 162, 194, 0.08);
+
+  --dw-shadow-card:
+    0 14px 36px rgba(6, 8, 14, 0.36),
+    0 0 0 1px rgba(148, 162, 194, 0.06);
+
+  --dw-radius-lg: 12px;
+  --dw-radius-md: 8px;
+  --dw-radius-sm: 6px;
+  --dw-radius-pill: 999px;
+
+  --dw-header-height: 60px;
+  --dw-sidebar-brand-offset: 76px;
+}
+
+@keyframes dw-border-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes menu-vertex-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    filter: brightness(0.85) saturate(0.92);
+  }
+
+  50% {
+    opacity: 1;
+    filter: brightness(1.45) saturate(1.18);
+  }
+}
+
+@keyframes dw-card-glow {
+  0%, 100% { box-shadow: var(--dw-shadow-card); }
+  50% {
+    box-shadow:
+      0 20px 52px rgba(4, 6, 12, 0.5),
+      0 0 18px rgba(139, 92, 246, 0.18);
+  }
+}
+
+@keyframes dw-shine-sweep {
+  0%, 100% { opacity: 0.2; transform: translateX(-120%); }
+  50% { opacity: 0.45; transform: translateX(120%); }
+}
+
+@keyframes dw-flow-light {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.dw-glass {
+  background: var(--dw-gradient-glass), var(--dw-gradient-glass-deep);
+  border: 1px solid var(--dw-glass-border);
+  border-radius: var(--dw-radius-md);
+  backdrop-filter: var(--dw-glass-blur);
+  box-shadow:
+    var(--dw-frame-rim-inset),
+    0 8px 28px rgba(4, 6, 12, 0.4);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+
+  &:hover {
+    border-color: var(--dw-glass-border-hover);
+    box-shadow:
+      inset 0 1px 0 rgba(200, 210, 230, 0.1),
+      0 12px 36px rgba(4, 6, 12, 0.46),
+      0 0 0 1px rgba(139, 92, 246, 0.18);
+  }
+}
+
+.dw-glass-edge {
+  position: relative;
+  overflow: hidden;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: var(--dw-gradient-edge);
+    background-size: 220% 220%;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    animation: dw-border-flow 6s ease-in-out infinite;
+  }
+}
+
+.dw-glass-shine {
+  position: relative;
+  overflow: hidden;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    width: 40%;
+    height: 100%;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 0%,
+      rgba(139, 92, 246, 0.05) 44%,
+      rgba(200, 210, 230, 0.06) 50%,
+      rgba(56, 189, 248, 0.04) 56%,
+      transparent 100%
+    );
+    animation: dw-shine-sweep 8s ease-in-out infinite;
+  }
+}
+
+.dw-btn-primary {
+  position: relative;
+  overflow: hidden;
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid rgba(139, 92, 246, 0.5);
+  border-radius: var(--dw-radius-pill);
+  color: #fff;
+  font-weight: 700;
+  background: var(--dw-gradient-brand);
+  box-shadow: var(--dw-glow-purple);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, transparent 52%);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: -10px;
+    left: -6px;
+    width: 42%;
+    height: 130%;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse at 0% 0%,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(139, 92, 246, 0.2) 32%,
+      transparent 72%
+    );
+  }
+
+  &:hover {
+    border-color: rgba(167, 139, 250, 0.7);
+    background: var(--dw-gradient-brand-hover);
+    box-shadow: var(--dw-glow-purple-strong);
+    transform: translateY(-1px);
+  }
+}
+
+.dw-btn-ghost {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: var(--dw-radius-pill);
+  color: var(--dw-text-sub);
+  font-weight: 600;
+  background: rgba(148, 162, 194, 0.08);
+  border: 1px solid var(--dw-border);
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+
+  &:hover {
+    color: #fff;
+    background: rgba(148, 162, 194, 0.14);
+    border-color: rgba(139, 92, 246, 0.42);
+    box-shadow: var(--dw-glow-purple-soft);
+  }
+}
+
+.dw-btn-gold {
+  height: 36px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--dw-radius-pill);
+  color: #1a1408;
+  font-weight: 700;
+  background: var(--dw-gradient-gold);
+  box-shadow: var(--dw-glow-gold);
+  cursor: pointer;
+}
+
+.dw-text-success { color: var(--dw-success); }
+.dw-text-warning { color: var(--dw-warning); }
+.dw-text-error { color: var(--dw-error); }
+.dw-text-cyan { color: var(--dw-cyan); }
+.dw-text-gold { color: var(--dw-gold); }
+
+.dw-progress-flow {
+  height: 6px;
+  border-radius: var(--dw-radius-pill);
+  background: rgba(20, 24, 32, 0.82);
+  overflow: hidden;
+
+  &__bar {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--dw-gradient-flow);
+    background-size: 200% 100%;
+    animation: dw-flow-light 2.4s linear infinite;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+  }
+}

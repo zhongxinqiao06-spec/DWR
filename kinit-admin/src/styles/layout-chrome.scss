@@ -1,0 +1,78 @@
+.dw-layout {
+  .layout-border__left::before,
+  .layout-border__right::after,
+  .layout-border__top::before,
+  .layout-border__bottom::after {
+    background-color: var(--dw-divider) !important;
+  }
+
+  .v-layout-content-scrollbar,
+  [class*='-layout-content-scrollbar'] {
+    max-width: 100%;
+
+    > .el-scrollbar__wrap {
+      overflow-x: hidden !important;
+    }
+
+    > .el-scrollbar__view {
+      max-width: 100%;
+    }
+  }
+
+  .v-tags-view {
+    height: var(--tags-view-height);
+    background:
+      linear-gradient(90deg, rgba(139, 92, 246, 0.08) 0%, rgba(44, 40, 68, 0.92) 38%, rgba(44, 40, 68, 0.94) 100%) !important;
+    border-bottom: 1px solid var(--dw-header-border) !important;
+    backdrop-filter: blur(18px) saturate(1.15);
+
+    .v-tags-view__item {
+      top: 0 !important;
+      height: calc(var(--tags-view-height) - 1px) !important;
+      margin-left: 0 !important;
+      padding-right: 22px;
+      border: none !important;
+      border-radius: 0 !important;
+      border-bottom: 2px solid transparent !important;
+      background: transparent !important;
+      color: var(--dw-text-dim) !important;
+      font-size: 12px;
+      transition:
+        color 0.15s ease,
+        background 0.15s ease,
+        border-color 0.15s ease;
+
+      &:not(.is-active):hover {
+        color: var(--dw-text-sub) !important;
+        background: rgba(148, 162, 194, 0.06) !important;
+        border-bottom-color: rgba(148, 162, 194, 0.2) !important;
+      }
+
+      &.is-active {
+        color: #fff !important;
+        background: rgba(139, 92, 246, 0.12) !important;
+        border-bottom: 2px solid #8b5cf6 !important;
+        box-shadow: none !important;
+      }
+
+      &.is-active .v-tags-view__item--close svg {
+        color: rgba(255, 255, 255, 0.72) !important;
+      }
+    }
+
+    .v-tags-view__tool::before {
+      border-left-color: var(--dw-divider) !important;
+    }
+
+    .v-tags-view__tool--first::before {
+      border-right-color: var(--dw-divider) !important;
+    }
+  }
+
+  .el-backtop {
+    background: var(--dw-surface) !important;
+    border: 1px solid rgba(139, 92, 246, 0.28);
+    box-shadow: var(--dw-glow-purple-soft);
+    backdrop-filter: var(--dw-glass-blur);
+  }
+}
