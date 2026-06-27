@@ -3,7 +3,7 @@ import { Form } from '@/components/Form'
 import { reactive, ref, watch } from 'vue'
 import { useI18n } from '@/hooks/web/useI18n'
 import { useForm } from '@/hooks/web/useForm'
-import { ElInput, FormRules, ElDivider, ElMessage } from 'element-plus'
+import { ElInput, FormRules, ElMessage } from 'element-plus'
 import { useValidator } from '@/hooks/web/useValidator'
 import { FormSchema } from '@/components/Form'
 import { postSMSCodeApi } from '@/api/login'
@@ -14,8 +14,6 @@ import { getRoleMenusApi } from '@/api/login'
 import { usePermissionStore } from '@/store/modules/permission'
 import { BaseButton } from '@/components/Button'
 
-const emit = defineEmits(['to-password'])
-
 const { formRegister, formMethods } = useForm()
 const { getFormData, getElFormExpose } = formMethods
 const { t } = useI18n()
@@ -25,19 +23,6 @@ const permissionStore = usePermissionStore()
 const authStore = useAuthStore()
 
 const schema = reactive<FormSchema[]>([
-  {
-    field: 'title',
-    colProps: {
-      span: 24
-    },
-    formItemProps: {
-      slots: {
-        default: () => {
-          return <h2 class="text-2xl font-bold text-center w-[100%]">{t('login.login')}</h2>
-        }
-      }
-    }
-  },
   {
     field: 'telephone',
     label: t('login.telephone'),
@@ -71,13 +56,16 @@ const schema = reactive<FormSchema[]>([
                 v-slots={{
                   suffix: () => (
                     <>
-                      <ElDivider direction="vertical" />
                       {SMSCodeStatus.value ? (
-                        <BaseButton type="primary" link onClick={getSMSCode}>
+                        <BaseButton type="primary" class="login-sms-btn" onClick={getSMSCode}>
                           {t('login.getSMSCode')}
                         </BaseButton>
                       ) : (
-                        <BaseButton type="primary" disabled={!SMSCodeStatus.value} link>
+                        <BaseButton
+                          type="primary"
+                          class="login-sms-btn is-countdown"
+                          disabled={!SMSCodeStatus.value}
+                        >
                           {SMSCodeNumber.value + t('login.SMSCodeRetry')}
                         </BaseButton>
                       )}
@@ -108,21 +96,14 @@ const schema = reactive<FormSchema[]>([
         default: () => {
           return (
             <div class="w-[100%]">
-              <div class="w-[100%]">
-                <BaseButton
-                  type="primary"
-                  class="w-[100%]"
-                  loading={loading.value}
-                  onClick={telephoneCodeLogin}
-                >
-                  {t('login.login')}
-                </BaseButton>
-              </div>
-              <div class="w-[100%] mt-15px">
-                <BaseButton class="w-[100%]" onClick={toPasswordLogin}>
-                  {t('login.passwordLogin')}
-                </BaseButton>
-              </div>
+              <BaseButton
+                type="primary"
+                class="login-submit-btn w-[100%]"
+                loading={loading.value}
+                onClick={telephoneCodeLogin}
+              >
+                {t('login.login')}
+              </BaseButton>
             </div>
           )
         }
@@ -135,10 +116,6 @@ const rules: FormRules = {
   telephone: [required()],
   method: [required()],
   password: [required()]
-}
-
-const toPasswordLogin = () => {
-  emit('to-password')
 }
 
 const loading = ref(false)
@@ -232,7 +209,7 @@ const getMenu = async () => {
     label-position="top"
     hide-required-asterisk
     size="large"
-    class="dark:(border-1 border-[var(--el-border-color)] border-solid)"
+    class="login-form-inner"
     @register="formRegister"
   />
 </template>
