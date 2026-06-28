@@ -13,6 +13,8 @@ const modules = import.meta.glob([
   '!../views/DealWarRoom/Workbench/copy.vue'
 ])
 
+const rightPaneLeafPaths = new Set(['/deal/vendor', '/deal/buyer'])
+
 /* Layout */
 export const Layout = () => import('@/layout/Layout.vue')
 
@@ -125,7 +127,7 @@ export const generateRoutesByServer = (
       component !== '#' &&
       !component.includes('##') &&
       !route.children?.length &&
-      route.path.startsWith('/')
+      rightPaneLeafPaths.has(route.path)
     ) {
       res.push({
         path: route.path,
