@@ -849,6 +849,9 @@ class DealAgentRuntime:
                 "画像只定义你能读取哪些事实资产和角色视角，不代表固定业务规则。"
                 "输出时保留可追溯依据，不要编造未进入画像数据范围的底线、红线、预算或施压偏好。"
             )
+        script_instruction = self._script_style_system_prompt(scenario, payload)
+        if script_instruction:
+            system_prompt = f"{system_prompt}\n\n{script_instruction}"
         if scenario == "pressure_test" and payload.get("pressure_types_json"):
             pressure_types = self._normalize_pressure_types(payload.get("pressure_types_json"))
             if pressure_types:
@@ -869,6 +872,10 @@ class DealAgentRuntime:
             "skill_results": skill_results,
             "output_schema": output_schema.schema_json if output_schema else None,
         }
+        if scenario == "vendor_assessment":
+            user_payload["selected_script"] = payload.get("selected_script")
+            user_payload["script_style"] = payload.get("script_style")
+            user_payload["script_library"] = payload.get("script_library")
         if agent.is_primary == 1:
             user_payload["prior_agent_outputs"] = payload.get("agent_outputs") or []
         return [
@@ -1109,6 +1116,83 @@ class DealAgentRuntime:
             "decision_report": "decision_review",
         }.get(scenario, "vendor_initial_assessment")
 
+    @classmethod
+    def _script_style_system_prompt(cls, scenario: str, payload: dict[str, Any]) -> str:
+        if scenario != "vendor_assessment":
+            return ""
+        script = cls._selected_script_payload(payload)
+        if not script:
+            return ""
+        compact = {
+            "title": script.get("title"),
+            "tone": script.get("tone"),
+            "style_prompt": script.get("style_prompt"),
+            "content_example": script.get("content"),
+            "tags": cls._script_list(script.get("tags")),
+            "must_not_commit": cls._script_list(script.get("must_not_commit")),
+            "risk_note": script.get("risk_note"),
+        }
+        return (
+            "本轮乙方用户已先筛选一条话术风格。所有乙方子 Agent 与乙方主 Agent 必须以它作为统一沟通口径，"
+            "但不能把示例话术当成唯一事实，也不能绕过项目画像、证据和用户底线。"
+            "输出正式建议时要体现该语气、标签和不可承诺点。\n"
+            f"{json.dumps(compact, ensure_ascii=False, default=str)}"
+        )
+
+    @classmethod
+    def _selected_script_payload(cls, payload: dict[str, Any]) -> dict[str, Any]:
+        selected = payload.get("selected_script")
+        style = payload.get("script_style")
+        if isinstance(selected, dict):
+            return selected
+        if isinstance(style, dict):
+            return style
+        return {}
+
+    @staticmethod
+    def _script_list(value: Any) -> list[str]:
+        if not value:
+            return []
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                value = [item.strip() for item in value.split(",")]
+        if isinstance(value, dict):
+            value = list(value.values())
+        if not isinstance(value, list):
+            value = [value]
+        return [str(item).strip() for item in value if str(item).strip()]
+
+    @classmethod
+    def _script_style_payload(cls, payload: dict[str, Any]) -> dict[str, Any] | None:
+        script = cls._selected_script_payload(payload)
+        if not script:
+            return None
+        return {
+            "id": script.get("id"),
+            "title": script.get("title"),
+            "tone": script.get("tone"),
+            "style_prompt": script.get("style_prompt"),
+            "tags": cls._script_list(script.get("tags")),
+            "must_not_commit": cls._script_list(script.get("must_not_commit")),
+        }
+
+    @classmethod
+    def _apply_vendor_script_style(cls, reply: str, selected_script: dict[str, Any]) -> str:
+        if not selected_script:
+            return reply
+        title = selected_script.get("title") or "本轮筛选话术"
+        tone = selected_script.get("tone") or "协商"
+        content = selected_script.get("content")
+        must_not_commit = cls._script_list(selected_script.get("must_not_commit"))
+        style_note = f"本轮建议采用“{title}”口径，语气保持{tone}。"
+        if content:
+            style_note = f"{style_note}\n{content}"
+        if must_not_commit:
+            style_note = f"{style_note}\n不可承诺点：{'；'.join(must_not_commit[:4])}。"
+        return f"{style_note}\n\n{reply}"
+
     @staticmethod
     def _default_system_prompt(scenario: str, agent: AgentBinding) -> str:
         if scenario == "pressure_test":
@@ -1345,6 +1429,8 @@ class DealAgentRuntime:
             advisor_type: assessment,
             "advisor_type": advisor_type,
             "assessment": assessment,
+            "selected_script": self._selected_script_payload(payload),
+            "script_style": self._script_style_payload(payload),
             "config_context_summary": config_context.get("summary"),
             "camp_profile": config_context.get("camp_profile"),
             "role_profile": config_context.get("role_profile"),
@@ -1400,6 +1486,8 @@ class DealAgentRuntime:
             result["applied_config_refs"] = self._collect_applied_config_refs(agent_outputs)
             result["schema_validation"] = self._aggregate_schema_validation(agent_outputs)
             result["structured_llm_json"] = self._aggregate_structured_llm_json(agent_outputs)
+            result["selected_script"] = self._selected_script_payload(payload)
+            result["script_style"] = self._script_style_payload(payload)
             return result
 
         if scenario == "pressure_test":
@@ -1536,6 +1624,7 @@ class DealAgentRuntime:
         )
         previous_vendor_reply = payload.get("previous_vendor_reply") or DealAgentRuntime._latest_conversation_content(payload, "vendor")
         phase = payload.get("phase")
+        selected_script = DealAgentRuntime._selected_script_payload(payload)
         if buyer_message and (phase in {"vendor_response", "vendor_revision"} or previous_vendor_reply):
             pressure_focus = DealAgentRuntime._buyer_pressure_focus(buyer_message)
             response_parts = [
@@ -1554,7 +1643,7 @@ class DealAgentRuntime:
                 response_parts.append("基于上一轮乙方回复，我们本轮重点补充回应贵方压力点，不再重复初始项目资料。")
             if instruction:
                 response_parts.append(f"同时结合乙方内部要求：{instruction}")
-            return "\n\n".join(response_parts)
+            return DealAgentRuntime._apply_vendor_script_style("\n\n".join(response_parts), selected_script)
         project_name = project.project_name or "该项目"
         base = (
             f"感谢贵方对{project_name}需求的说明。乙方可以继续推进方案和报价细化，"
@@ -1562,9 +1651,10 @@ class DealAgentRuntime:
             "如需价格或周期让步，我们建议同步调整范围边界或付款条件，确保交付质量和双方责任清晰。"
         )
         if instruction:
-            return f"{base}\n\n已结合乙方内部要求：{instruction}"
+            return DealAgentRuntime._apply_vendor_script_style(f"{base}\n\n已结合乙方内部要求：{instruction}", selected_script)
         primary = result.get("primary_decision")
-        return f"{base}\n\n乙方内部主 Agent 判断：{primary}" if primary else base
+        reply = f"{base}\n\n乙方内部主 Agent 判断：{primary}" if primary else base
+        return DealAgentRuntime._apply_vendor_script_style(reply, selected_script)
 
     @staticmethod
     def _latest_conversation_content(payload: dict[str, Any], camp: str) -> str:

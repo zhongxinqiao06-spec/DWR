@@ -124,7 +124,7 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
                     // target: 'http://127.0.0.1:9090',
                     // target: 'http://192.168.100.15:9090',
                     // target: 'http://192.168.76.20:9090',
-                    target: 'http://192.168.128.206:9090',
+                    target: 'http://127.0.0.1:9090',
                     changeOrigin: true,
                     rewrite: (path) => path.replace(/^\/api/, '')
                 },
@@ -133,7 +133,7 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
                     // target: 'http://127.0.0.1:9090',
                     // target: 'http://192.168.100.15:9090',
                     // target: 'http://192.168.76.20:9090',
-                    target: 'http://192.168.128.206:9090',
+                    target: 'http://127.0.0.1:9090',
                     changeOrigin: true,
                     rewrite: (path) => path
                 }

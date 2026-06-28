@@ -11,8 +11,8 @@
 
 | 一级菜单 | 子页面 | 路由 |
 | --- | --- | --- |
-| 乙方画像配置 | 乙方画像配置 | `/deal/vendor/profile-settings` |
-| 甲方画像配置 | 甲方画像配置 | `/deal/buyer/profile-settings` |
+| 乙方画像配置 | 乙方画像配置 | `/deal/vendor` |
+| 甲方画像配置 | 甲方画像配置 | `/deal/buyer` |
 | Agent 角色配置 | Agent 编排中心 | `/deal/agent-config/orchestration` |
 
 ## 表结构

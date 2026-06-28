@@ -95,10 +95,14 @@ export const generateRoutesByFrontEnd = (
 }
 
 // 后端控制路由生成
-export const generateRoutesByServer = (routes: AppCustomRouteRecordRaw[]): AppRouteRecordRaw[] => {
+export const generateRoutesByServer = (
+  routes: AppCustomRouteRecordRaw[],
+  isRoot = true
+): AppRouteRecordRaw[] => {
   const res: AppRouteRecordRaw[] = []
 
   for (const route of routes) {
+    const component = route.component as string
     const data: AppRouteRecordRaw = {
       path: route.path,
       name: route.name,
@@ -107,7 +111,6 @@ export const generateRoutesByServer = (routes: AppCustomRouteRecordRaw[]): AppRo
     }
     if (route.component) {
       const comModule = modules[`../${route.component}.vue`] || modules[`../${route.component}.tsx`]
-      const component = route.component as string
       if (!comModule && !component.includes('#')) {
         console.error(`未找到${route.component}.vue文件或${route.component}.tsx文件，请创建`)
       } else {
@@ -116,9 +119,40 @@ export const generateRoutesByServer = (routes: AppCustomRouteRecordRaw[]): AppRo
           component === '#' ? Layout : component.includes('##') ? getParentLayout() : comModule
       }
     }
+    if (
+      isRoot &&
+      route.component &&
+      component !== '#' &&
+      !component.includes('##') &&
+      !route.children?.length &&
+      route.path.startsWith('/')
+    ) {
+      res.push({
+        path: route.path,
+        name: `${route.name}Layout`,
+        redirect: route.redirect,
+        component: Layout,
+        meta: {
+          ...route.meta,
+          activeMenu: route.path
+        },
+        children: [
+          {
+            path: '',
+            name: route.name,
+            component: data.component,
+            meta: {
+              ...route.meta,
+              activeMenu: route.path
+            }
+          }
+        ]
+      } as AppRouteRecordRaw)
+      continue
+    }
     // recursive child routes
     if (route.children) {
-      data.children = generateRoutesByServer(route.children)
+      data.children = generateRoutesByServer(route.children, false)
     }
     res.push(data as AppRouteRecordRaw)
   }

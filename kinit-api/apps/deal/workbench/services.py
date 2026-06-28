@@ -1,6 +1,8 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 
+import json
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -8,6 +10,7 @@ from sqlalchemy import delete, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.deal.agent_runtime import DealAgentRuntime
+from apps.deal.agent_runtime.model_gateway import ModelGatewayService
 from apps.deal.common.registry import WORKBENCH_RESOURCE_SPECS
 from apps.deal.common.services import DealCrudService
 from apps.deal.workbench import models
@@ -121,6 +124,219 @@ class DealWorkbenchService(DealCrudService):
         )
         pressure_data = await self._serialize_fresh(pressure)
         return {"task": runtime_result.get("run"), "pressureTest": pressure_data, "events": runtime_result.get("events")}
+
+    async def generate_script_library(
+        self,
+        project_id: int,
+        payload: dict[str, Any],
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        del user_id
+        project = await self._get_project(project_id)
+        context_summary = self._script_context_summary(project, payload)
+        library_id = f"script-library-{uuid.uuid4().hex[:12]}"
+        generated_by = "fallback"
+        candidates: list[dict[str, Any]] = []
+
+        try:
+            model_candidates = await self._generate_model_script_candidates(project, payload, context_summary)
+            if model_candidates:
+                candidates = model_candidates
+                generated_by = "model"
+        except Exception:  # noqa: BLE001
+            candidates = []
+
+        if not candidates:
+            candidates = self._fallback_script_candidates(project, payload)
+
+        return {
+            "library_id": library_id,
+            "generated_by": generated_by,
+            "candidates": candidates,
+            "context_summary": {**context_summary, "candidate_count": len(candidates)},
+        }
+
+    async def _generate_model_script_candidates(
+        self,
+        project: models.DealOpportunityProject,
+        payload: dict[str, Any],
+        context_summary: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        model_param_id = await self._vendor_script_model_param_id(payload)
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "你是乙方谈判话术库生成器。请为乙方多 Agent 运行前生成 3 个可筛选的话术风格候选。"
+                    "候选是风格锚点，不是最终对外回复。必须输出 JSON，格式为 "
+                    '{"candidates":[{"id":"","title":"","tone":"","style_prompt":"","content":"","tags":[],'
+                    '"must_not_commit":[],"fit_reason":"","risk_note":""}]}。'
+                    "content 写 80-180 字中文示例，style_prompt 写给后续 Agent 的语气和边界要求。"
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "project": self.serialize(project),
+                        "context_summary": context_summary,
+                        "payload": payload,
+                    },
+                    ensure_ascii=False,
+                    default=str,
+                ),
+            },
+        ]
+        text = await ModelGatewayService(self.db).chat(
+            messages,
+            model_param_id=model_param_id,
+            context={"scenario": "vendor_script_library", "project": self.serialize(project), "force_non_stream": True},
+        )
+        parsed = DealAgentRuntime._extract_json(text)
+        raw_candidates = parsed.get("candidates") if isinstance(parsed, dict) else parsed
+        if not isinstance(raw_candidates, list):
+            return []
+        return [
+            self._normalize_script_candidate(item, index)
+            for index, item in enumerate(raw_candidates[:4])
+            if isinstance(item, dict)
+        ]
+
+    async def _vendor_script_model_param_id(self, payload: dict[str, Any]) -> int | None:
+        try:
+            bindings = await self.runtime._resolve_agent_bindings("vendor_assessment", payload)
+        except Exception:  # noqa: BLE001
+            bindings = []
+        primary = next((item for item in bindings if item.is_primary == 1), None)
+        binding = primary or (bindings[0] if bindings else None)
+        if binding is None:
+            return None
+        return getattr(binding.runtime_profile, "model_param_id", None)
+
+    def _script_context_summary(
+        self,
+        project: models.DealOpportunityProject,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "project_id": project.id,
+            "project_name": project.project_name,
+            "customer_name": project.customer_name,
+            "phase": payload.get("phase") or "vendor_analysis",
+            "round_no": payload.get("round_no"),
+            "latest_buyer_message": payload.get("latest_buyer_message") or payload.get("buyer_feedback"),
+            "previous_vendor_reply": payload.get("previous_vendor_reply"),
+            "user_instruction": payload.get("user_instruction"),
+        }
+
+    @classmethod
+    def _normalize_script_candidate(cls, raw: dict[str, Any], index: int) -> dict[str, Any]:
+        fallback = cls._fallback_script_candidate_by_index(index)
+        candidate_id = str(raw.get("id") or fallback["id"])
+        tags = cls._string_list(raw.get("tags")) or fallback["tags"]
+        must_not_commit = cls._string_list(raw.get("must_not_commit")) or fallback["must_not_commit"]
+        return {
+            "id": candidate_id,
+            "title": str(raw.get("title") or fallback["title"])[:80],
+            "tone": str(raw.get("tone") or fallback["tone"])[:60],
+            "style_prompt": str(raw.get("style_prompt") or fallback["style_prompt"])[:500],
+            "content": str(raw.get("content") or fallback["content"])[:1000],
+            "tags": tags[:6],
+            "must_not_commit": must_not_commit[:8],
+            "fit_reason": str(raw.get("fit_reason") or fallback["fit_reason"])[:500],
+            "risk_note": str(raw.get("risk_note") or fallback["risk_note"])[:500],
+        }
+
+    @classmethod
+    def _fallback_script_candidates(
+        cls,
+        project: models.DealOpportunityProject,
+        payload: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        buyer_message = payload.get("latest_buyer_message") or payload.get("buyer_feedback") or "甲方当前诉求"
+        project_name = project.project_name or "当前项目"
+        instruction = payload.get("user_instruction")
+        candidates = [
+            {
+                "id": "firm-cooperative",
+                "title": "守住底线，合作推进",
+                "tone": "稳健协商",
+                "style_prompt": "保持合作姿态，但每一个让步都要绑定范围、付款、验收或周期交换条件。",
+                "content": (
+                    f"感谢贵方对{project_name}的反馈。我们愿意继续配合细化方案，但需要把报价、范围、"
+                    "交付节奏和验收口径同步确认，避免单方面扩展乙方交付风险。"
+                ),
+                "tags": ["守底线", "换条件", "稳健"],
+                "must_not_commit": ["不承诺无边界扩范围", "不承诺无条件降价", "不接受主观验收"],
+                "fit_reason": f"适合回应“{buyer_message[:80]}”，在不激化关系的前提下稳住核心边界。",
+                "risk_note": "语气偏稳，成交推进速度可能慢于强让步口径。",
+            },
+            {
+                "id": "soft-space",
+                "title": "柔和让步，保留空间",
+                "tone": "柔和克制",
+                "style_prompt": "先承接甲方压力，再用选项式表达给出空间，避免一次性暴露最终底线。",
+                "content": (
+                    "我们理解贵方对预算和上线节奏的压力，也愿意把方案拆成更容易推进的组合。"
+                    "若需要调整价格或周期，建议同步确认一期范围、资源配合和付款节点。"
+                ),
+                "tags": ["柔和", "留空间", "选项式"],
+                "must_not_commit": ["不暴露最终底价", "不直接承诺全范围压缩", "不承诺免费增加模块"],
+                "fit_reason": "适合战略客户或关系敏感场景，给销售保留二次谈判空间。",
+                "risk_note": "若甲方强势压价，可能需要后续补充更明确的红线。",
+            },
+            {
+                "id": "clear-close",
+                "title": "条件清晰，快速收口",
+                "tone": "直接明确",
+                "style_prompt": "用清单化方式明确可接受条件、不可承诺点和下一步动作，减少反复拉扯。",
+                "content": (
+                    "为保证双方快速对齐，我们建议本轮直接确认三件事：一期范围冻结、付款与验收节点写入合同、"
+                    "新增或压缩项以变更方式评估。满足这些前提后，乙方可以继续推进报价优化。"
+                ),
+                "tags": ["收口", "清单", "明确"],
+                "must_not_commit": ["不接受口头变更", "不接受尾款长期后置", "不承担无限责任"],
+                "fit_reason": "适合多轮拉扯后需要推动决策、锁定交换条件的阶段。",
+                "risk_note": "语气更硬，需避免在战略客户场景中过早压缩谈判弹性。",
+            },
+        ]
+        if instruction:
+            for item in candidates:
+                item["style_prompt"] = f"{item['style_prompt']} 同时遵守乙方内部要求：{instruction}"
+        return [cls._normalize_script_candidate(item, index) for index, item in enumerate(candidates)]
+
+    @staticmethod
+    def _fallback_script_candidate_by_index(index: int) -> dict[str, Any]:
+        defaults = [
+            {
+                "id": "firm-cooperative",
+                "title": "守住底线，合作推进",
+                "tone": "稳健协商",
+                "style_prompt": "保持合作姿态，同时守住价格、范围、付款和验收边界。",
+                "content": "感谢贵方反馈。我们愿意继续推进，但需要将让步与范围、付款或验收条件同步绑定。",
+                "tags": ["守底线", "稳健"],
+                "must_not_commit": ["不无条件降价"],
+                "fit_reason": "默认稳健口径。",
+                "risk_note": "需要用户最终审批。",
+            }
+        ]
+        return defaults[min(index, len(defaults) - 1)]
+
+    @staticmethod
+    def _string_list(value: Any) -> list[str]:
+        if not value:
+            return []
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except json.JSONDecodeError:
+                parsed = [item.strip() for item in value.split(",")]
+            value = parsed
+        if isinstance(value, dict):
+            value = list(value.values())
+        if not isinstance(value, list):
+            value = [value]
+        return [str(item).strip() for item in value if str(item).strip()]
 
     async def create_intervention(
         self,

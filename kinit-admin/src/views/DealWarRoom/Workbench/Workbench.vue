@@ -6,12 +6,15 @@ import {
   addRoundApi,
   dealWorkbenchApi,
   DealRuntimeEvent,
+  generateVendorScriptLibraryApi,
   getWorkbenchSummaryApi,
   listWorkbenchArchivesApi,
   loadWorkbenchArchiveApi,
   resetWorkbenchNegotiationApi,
   saveWorkbenchArchiveApi,
-  streamWorkbenchRunApi
+  streamWorkbenchRunApi,
+  VendorScriptCandidate,
+  VendorScriptLibrary
 } from '@/api/deal/workbench'
 import { getDealWorkflowOptionsApi } from '@/api/deal/agentConfig'
 
@@ -70,11 +73,21 @@ interface BuyerPlan {
   raw: Record<string, any>
 }
 
+interface VendorRunContext {
+  revision: boolean
+  currentPhase: 'vendor_analysis' | 'vendor_response' | 'vendor_revision'
+  buyerMessage: string
+  previousVendorReply: string
+  roundNo: number
+}
+
 const phase = ref<WorkbenchPhase>('ready')
 const runningType = ref<RuntimeType | ''>('')
 const loading = ref(false)
 const reportVisible = ref(false)
 const archiveVisible = ref(false)
+const scriptLibraryVisible = ref(false)
+const scriptLibraryLoading = ref(false)
 const archiveLoading = ref(false)
 const talkBoard = ref<HTMLElement>()
 const buyerWorkBoard = ref<HTMLElement>()
@@ -100,6 +113,9 @@ const replyDraft = ref('')
 const finalReason = ref('')
 const archiveName = ref('')
 const archiveDesc = ref('')
+const vendorScriptLibrary = ref<VendorScriptLibrary>()
+const selectedVendorScript = ref<VendorScriptCandidate>()
+const pendingVendorRun = ref<VendorRunContext>()
 
 const currentProject = computed(() =>
   projects.value.find((item) => item.id === selectedProjectId.value)
@@ -133,6 +149,7 @@ const canStartVendor = computed(
   () =>
     Boolean(selectedProjectId.value) &&
     !isRunning.value &&
+    !scriptLibraryLoading.value &&
     phase.value !== 'vendor_analyzing' &&
     phase.value !== 'buyer_analyzing' &&
     phase.value !== 'finished'
@@ -425,6 +442,10 @@ const resetLocalRuntimeState = () => {
   replyDraft.value = ''
   userInstruction.value = ''
   finalReason.value = ''
+  vendorScriptLibrary.value = undefined
+  selectedVendorScript.value = undefined
+  pendingVendorRun.value = undefined
+  scriptLibraryVisible.value = false
 }
 
 const defaultArchiveName = () => {
@@ -537,6 +558,69 @@ const conversationPayload = () =>
     tags: item.tags,
     status: item.status
   }))
+
+const buildVendorRunContext = (revision = false): VendorRunContext => {
+  const previousPhase = phase.value
+  return {
+    revision,
+    currentPhase: revision
+      ? 'vendor_revision'
+      : previousPhase === 'buyer_spoke'
+        ? 'vendor_response'
+        : 'vendor_analysis',
+    buyerMessage: lastBuyerMessage.value?.content || '',
+    previousVendorReply: lastVendorReply.value || '',
+    roundNo: currentRound.value
+  }
+}
+
+const scriptStylePayload = (candidate?: VendorScriptCandidate) =>
+  candidate
+    ? {
+        id: candidate.id,
+        title: candidate.title,
+        tone: candidate.tone,
+        style_prompt: candidate.style_prompt,
+        tags: candidate.tags,
+        must_not_commit: candidate.must_not_commit
+      }
+    : undefined
+
+const buildVendorRunPayload = (
+  context: VendorRunContext,
+  candidate?: VendorScriptCandidate,
+  library?: VendorScriptLibrary
+) => {
+  const scriptStyle = scriptStylePayload(candidate)
+  return {
+    phase: context.currentPhase,
+    strict_config: true,
+    user_instruction: userInstruction.value,
+    vendor_agent_ids: selectedVendorAgentIds.value,
+    query:
+      context.currentPhase === 'vendor_analysis'
+        ? `${currentProject.value?.project_name || ''} ${context.buyerMessage}`.trim()
+        : `请针对甲方本轮反馈制定乙方回复。甲方最新反馈：${context.buyerMessage}。上一轮乙方回复：${context.previousVendorReply}`.trim(),
+    latest_buyer_message: context.buyerMessage,
+    previous_vendor_reply: context.previousVendorReply,
+    round_no: context.roundNo,
+    selected_script: candidate,
+    script_style: scriptStyle,
+    script_library: library,
+    baseline: {
+      project: currentProject.value,
+      current_vendor_plan: vendorPlan.value,
+      user_instruction: userInstruction.value,
+      reply_draft: replyDraft.value,
+      latest_buyer_message: context.buyerMessage,
+      previous_vendor_reply: context.previousVendorReply,
+      selected_script: candidate,
+      script_style: scriptStyle,
+      script_library: library
+    },
+    conversation: conversationPayload()
+  }
+}
 
 const resetRuntimeTrace = (type: RuntimeType) => {
   runtimeEvents.value = []
@@ -692,56 +776,95 @@ const applyRuntimeOutput = (type: RuntimeType, output: Record<string, any>) => {
   phase.value = 'finished'
 }
 
-const runVendorAnalysis = async (revision = false) => {
-  if (!ensureProject() || isRunning.value) return
-  if (!selectedVendorAgentIds.value.length) {
-    ElMessage.warning('请至少选择一个乙方顾问 Agent')
-    return
+const generateVendorScriptLibrary = async (context: VendorRunContext) => {
+  scriptLibraryLoading.value = true
+  selectedVendorScript.value = undefined
+  try {
+    const res = await generateVendorScriptLibraryApi(
+      selectedProjectId.value!,
+      buildVendorRunPayload(context)
+    )
+    vendorScriptLibrary.value = res.data
+    if (!vendorScriptLibrary.value?.candidates?.length) {
+      ElMessage.warning('未生成可用话术候选，请稍后重试')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.message || '生成乙方话术库失败')
+  } finally {
+    scriptLibraryLoading.value = false
   }
-  const previousPhase = phase.value
-  const currentPhase = revision
-    ? 'vendor_revision'
-    : previousPhase === 'buyer_spoke'
-      ? 'vendor_response'
-      : 'vendor_analysis'
-  const buyerMessage = lastBuyerMessage.value?.content || ''
-  const previousVendorReply = lastVendorReply.value || ''
+}
+
+const openVendorScriptLibrary = async (context: VendorRunContext) => {
+  pendingVendorRun.value = context
+  vendorScriptLibrary.value = undefined
+  selectedVendorScript.value = undefined
+  scriptLibraryVisible.value = true
+  await generateVendorScriptLibrary(context)
+}
+
+const regenerateVendorScriptLibrary = async () => {
+  if (!pendingVendorRun.value || scriptLibraryLoading.value) return
+  await generateVendorScriptLibrary(pendingVendorRun.value)
+}
+
+const selectVendorScript = async (candidate: VendorScriptCandidate) => {
+  if (!ensureProject() || !pendingVendorRun.value || !vendorScriptLibrary.value) return
+  selectedVendorScript.value = candidate
+  const context = pendingVendorRun.value
+  const library = vendorScriptLibrary.value
+  const style = scriptStylePayload(candidate)
+  try {
+    await addInterventionApi(selectedProjectId.value!, {
+      intervention_type: 'vendor_script_selected',
+      buyer_feedback: context.buyerMessage,
+      selected_strategy: `${candidate.id}/${candidate.tone}`,
+      edited_reply: candidate.content,
+      baseline_changes_json: {
+        phase: context.currentPhase,
+        round_no: context.roundNo,
+        script_library: library,
+        selected_script: candidate,
+        script_style: style,
+        conversation: conversationPayload()
+      }
+    })
+    scriptLibraryVisible.value = false
+    await startVendorAnalysis(context, candidate, library)
+  } catch (error: any) {
+    ElMessage.error(error?.message || '保存话术选择失败')
+  }
+}
+
+const startVendorAnalysis = async (
+  context: VendorRunContext,
+  candidate: VendorScriptCandidate,
+  library: VendorScriptLibrary
+) => {
   phase.value = 'vendor_analyzing'
   resetRuntimeTrace('assessment')
   try {
     await streamWorkbenchRunApi(
       selectedProjectId.value!,
       'assessment',
-      {
-        phase: currentPhase,
-        strict_config: true,
-        user_instruction: userInstruction.value,
-        vendor_agent_ids: selectedVendorAgentIds.value,
-        query:
-          currentPhase === 'vendor_analysis'
-            ? `${currentProject.value?.project_name || ''} ${buyerMessage}`.trim()
-            : `请针对甲方本轮反馈制定乙方回复。甲方最新反馈：${buyerMessage}。上一轮乙方回复：${previousVendorReply}`.trim(),
-        latest_buyer_message: buyerMessage,
-        previous_vendor_reply: previousVendorReply,
-        round_no: currentRound.value,
-        baseline: {
-          project: currentProject.value,
-          current_vendor_plan: vendorPlan.value,
-          user_instruction: userInstruction.value,
-          reply_draft: replyDraft.value,
-          latest_buyer_message: buyerMessage,
-          previous_vendor_reply: previousVendorReply
-        },
-        conversation: conversationPayload()
-      },
+      buildVendorRunPayload(context, candidate, library),
       (event) => handleRuntimeEvent('assessment', event)
     )
   } catch (error: any) {
-    phase.value = revision && vendorPlan.value ? 'vendor_review' : 'ready'
+    phase.value = context.revision && vendorPlan.value ? 'vendor_review' : 'ready'
     ElMessage.error(error?.message || '乙方 Agent 分析失败')
   } finally {
     runningType.value = ''
   }
+}
+
+const runVendorAnalysis = async (revision = false) => {
+  if (!ensureProject() || isRunning.value || scriptLibraryLoading.value) return
+  if (!selectedVendorAgentIds.value.length) {
+    ElMessage.warning('请至少选择一个乙方顾问 Agent')
+    return
+  }
+  await openVendorScriptLibrary(buildVendorRunContext(revision))
 }
 
 const requestVendorRevision = async () => {
@@ -1331,6 +1454,73 @@ onMounted(loadWorkbenchData)
         </div>
       </section>
     </main>
+
+    <ElDialog
+      v-model="scriptLibraryVisible"
+      title="乙方 Agent 话术库"
+      width="860px"
+      align-center
+      :close-on-click-modal="!scriptLibraryLoading"
+      :close-on-press-escape="!scriptLibraryLoading"
+    >
+      <div class="script-library" v-loading="scriptLibraryLoading">
+        <div class="script-library-head">
+          <div>
+            <strong>先筛一条本轮沟通口径</strong>
+            <span>选中的风格会驱动乙方子 Agent 和主 Agent 生成，不会直接作为最终回复发出。</span>
+          </div>
+          <button type="button" :disabled="scriptLibraryLoading" @click="regenerateVendorScriptLibrary">
+            换一批
+          </button>
+        </div>
+
+        <div class="script-card-list">
+          <article
+            v-for="candidate in vendorScriptLibrary?.candidates || []"
+            :key="candidate.id"
+            class="script-card"
+            :class="{ selected: selectedVendorScript?.id === candidate.id }"
+          >
+            <div class="script-card-top">
+              <div>
+                <strong>{{ candidate.title }}</strong>
+                <span>{{ candidate.tone }}</span>
+              </div>
+              <button
+                type="button"
+                class="primary"
+                :disabled="scriptLibraryLoading || isRunning"
+                @click="selectVendorScript(candidate)"
+              >
+                选用此风格
+              </button>
+            </div>
+            <p>{{ candidate.content }}</p>
+            <div class="script-meta">
+              <span v-for="tag in candidate.tags" :key="`${candidate.id}-${tag}`">{{ tag }}</span>
+            </div>
+            <div class="script-detail">
+              <label>风格指令</label>
+              <span>{{ candidate.style_prompt }}</span>
+            </div>
+            <div class="script-detail">
+              <label>不可承诺</label>
+              <span>{{ candidate.must_not_commit?.join('；') || '暂无' }}</span>
+            </div>
+            <div class="script-note">
+              <span>{{ candidate.fit_reason }}</span>
+              <em>{{ candidate.risk_note }}</em>
+            </div>
+          </article>
+          <div
+            v-if="!scriptLibraryLoading && !(vendorScriptLibrary?.candidates || []).length"
+            class="empty-state"
+          >
+            暂无可选话术，点击“换一批”重试。
+          </div>
+        </div>
+      </div>
+    </ElDialog>
 
     <ElDialog v-model="archiveVisible" title="谈判存档" width="760px" align-center>
       <div class="archive-dialog" v-loading="archiveLoading">
@@ -2154,6 +2344,197 @@ textarea:focus {
   padding: 16px;
 }
 
+:global(.script-library-dialog.el-dialog),
+:global(.script-library-dialog .el-dialog) {
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
+  background: rgba(11, 6, 32, 0.96);
+  box-shadow:
+    0 0 0 1px rgba(var(--dw-aurora-white-rgb), 0.08),
+    0 24px 70px rgba(0, 0, 0, 0.44),
+    0 0 34px rgba(var(--dw-electric-purple-rgb), 0.28);
+}
+
+:global(.script-library-dialog .el-dialog__title),
+:global(.script-library-dialog.el-dialog .el-dialog__title) {
+  color: var(--dw-aurora-white);
+  font-weight: 900;
+}
+
+:global(.script-library-dialog .el-dialog__body),
+:global(.script-library-dialog.el-dialog .el-dialog__body) {
+  padding-top: 8px;
+}
+
+.script-library {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 72vh;
+  min-height: 280px;
+  color: var(--text);
+}
+
+.script-library-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.22);
+  padding-bottom: 10px;
+}
+
+.script-library-head div {
+  min-width: 0;
+}
+
+.script-library-head strong,
+.script-library-head span {
+  display: block;
+}
+
+.script-library-head strong {
+  color: var(--dw-gold);
+  font-size: 15px;
+}
+
+.script-library-head span {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.script-card-list {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-right: 2px;
+}
+
+.script-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.28);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(var(--dw-electric-purple-rgb), 0.14), transparent 42%),
+    rgba(var(--dw-star-blue-rgb), 0.72);
+  padding: 12px;
+  box-shadow: inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.1);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.script-card:hover,
+.script-card.selected {
+  border-color: rgba(var(--dw-laser-pink-rgb), 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.16),
+    0 12px 30px rgba(0, 0, 0, 0.18),
+    0 0 18px rgba(var(--dw-electric-purple-rgb), 0.2);
+  transform: translateY(-1px);
+}
+
+.script-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.script-card-top div {
+  min-width: 0;
+}
+
+.script-card-top strong,
+.script-card-top span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.script-card-top strong {
+  color: var(--dw-aurora-white);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.script-card-top span {
+  margin-top: 3px;
+  color: var(--dw-gold);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.script-card-top button {
+  flex: 0 0 auto;
+}
+
+.script-card p {
+  min-height: 96px;
+  margin: 0;
+  color: var(--dw-text-sub);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.script-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.script-meta span {
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
+  border-radius: 6px;
+  background: rgba(var(--dw-electric-purple-rgb), 0.12);
+  padding: 3px 7px;
+  color: var(--dw-text-sub);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.script-detail {
+  display: grid;
+  gap: 4px;
+}
+
+.script-detail label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.script-detail span {
+  color: var(--dw-text-sub);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.script-note {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid rgba(var(--dw-electric-purple-rgb), 0.18);
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.script-note span,
+.script-note em {
+  overflow-wrap: anywhere;
+}
+
+.script-note em {
+  color: var(--dw-gold);
+  font-style: normal;
+}
+
 .archive-dialog {
   display: flex;
   flex-direction: column;
@@ -2237,5 +2618,27 @@ textarea:focus {
 .report-copy p {
   margin: 0 0 12px;
   white-space: pre-wrap;
+}
+
+@media (max-width: 1180px) {
+  .script-card-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .script-library-head,
+  .script-card-top {
+    flex-direction: column;
+  }
+
+  .script-card-list {
+    grid-template-columns: 1fr;
+  }
+
+  .script-card-top button,
+  .script-library-head button {
+    width: 100%;
+  }
 }
 </style>

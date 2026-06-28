@@ -16,6 +16,32 @@ export const runPressureTestApi = (projectId: number, data: any = {}): Promise<I
   return request.post({ url: `/deal/workbench/projects/${projectId}/pressure-tests/run`, data })
 }
 
+export interface VendorScriptCandidate {
+  id: string
+  title: string
+  tone: string
+  style_prompt: string
+  content: string
+  tags: string[]
+  must_not_commit: string[]
+  fit_reason: string
+  risk_note: string
+}
+
+export interface VendorScriptLibrary {
+  library_id: string
+  generated_by: string
+  candidates: VendorScriptCandidate[]
+  context_summary: Record<string, any>
+}
+
+export const generateVendorScriptLibraryApi = (
+  projectId: number,
+  data: any = {}
+): Promise<IResponse<VendorScriptLibrary>> => {
+  return request.post({ url: `/deal/workbench/projects/${projectId}/script-library/generate`, data })
+}
+
 export const addInterventionApi = (projectId: number, data: any): Promise<IResponse> => {
   return request.post({ url: `/deal/workbench/projects/${projectId}/interventions`, data })
 }

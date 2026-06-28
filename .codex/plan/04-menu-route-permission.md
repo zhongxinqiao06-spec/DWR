@@ -18,8 +18,8 @@
 | 数据管理 | 历史项目库 | `/deal/data/history-projects` | `deal:data:history-project:view` | P0 |
 | 数据管理 | 向量库管理 | `/deal/data/vector-store` | `deal:data:vector-store:view` | P1 |
 | 数据管理 | 数据清洗规则 | `/deal/data/cleaning-rules` | `deal:data:cleaning-rule:view` | P1 |
-| 乙方画像配置 | 乙方画像配置 | `/deal/vendor/profile-settings` | `deal:vendor:profile:view` | P0 |
-| 甲方画像配置 | 甲方画像配置 | `/deal/buyer/profile-settings` | `deal:buyer:profile:view` | P0 |
+| 乙方画像配置 | 乙方画像配置 | `/deal/vendor` | `deal:vendor:profile:view` | P0 |
+| 甲方画像配置 | 甲方画像配置 | `/deal/buyer` | `deal:buyer:profile:view` | P0 |
 | Agent 角色配置 | 模型与密钥 | `/deal/agent-config/model-providers` | `deal:agent-config:model-provider:view` | P0 |
 | Agent 角色配置 | 能力编排中心 | `/deal/agent-config/capabilities` | `deal:agent-config:capability:view` | P0 |
 | Agent 角色配置 | Agent 编排中心 | `/deal/agent-config/orchestration` | `deal:agent-config:orchestration:view` | P0 |

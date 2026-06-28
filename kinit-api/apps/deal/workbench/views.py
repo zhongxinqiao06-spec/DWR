@@ -51,6 +51,19 @@ async def run_pressure_test(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@app.post("/projects/{project_id}/script-library/generate", summary="Generate vendor script library")
+async def generate_script_library(
+    project_id: int,
+    data: dict = Body(default_factory=dict),
+    auth: Auth = Depends(AllUserAuth()),
+):
+    try:
+        user_id = auth.user.id
+        return SuccessResponse(await DealWorkbenchService(auth.db).generate_script_library(project_id, data, user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @app.post("/projects/{project_id}/interventions", summary="Create user intervention")
 async def create_intervention(
     project_id: int,
