@@ -1,1 +1,0 @@
-{"version":3,"file":"agentConfig-CiuJXav1.js","sources":["../../src/api/deal/agentConfig.ts"],"sourcesContent":["import { createDealCrudApi } from './shared'\n\nexport const dealAgentConfigApi = createDealCrudApi('/deal/agent-config')\n"],"names":["dealAgentConfigApi","createDealCrudApi"],"mappings":"yCAEa,MAAAA,EAAqBC,EAAkB,oBAAoB"}

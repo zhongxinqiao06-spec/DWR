@@ -235,7 +235,7 @@ export default defineComponent({
 
     &:hover {
       color: var(--left-menu-text-active-color);
-      background: rgba(139, 92, 246, 0.14);
+      background: rgba(var(--dw-electric-purple-rgb), 0.16);
     }
   }
 
@@ -246,7 +246,7 @@ export default defineComponent({
 
     &:hover {
       color: var(--dw-electric-purple);
-      background: rgba(139, 92, 246, 0.16) !important;
+      background: rgba(var(--dw-electric-purple-rgb), 0.18) !important;
     }
   }
 
@@ -254,11 +254,11 @@ export default defineComponent({
     color: #fff;
     background: linear-gradient(
       105deg,
-      rgba(139, 92, 246, 0.36) 0%,
+      rgba(var(--dw-electric-purple-rgb), 0.38) 0%,
       rgba(88, 72, 148, 0.72) 42%,
       rgba(46, 42, 72, 0.92) 100%
     );
-    border: 1px solid rgba(167, 139, 250, 0.42);
+    border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.42);
     box-shadow:
       0 8px 20px rgba(12, 6, 32, 0.28),
       inset 0 1px 0 rgba(255, 255, 255, 0.16);

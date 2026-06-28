@@ -6,6 +6,7 @@
 @import './layout-chrome.scss';
 @import './deal-page-chrome.scss';
 @import 'element-plus/theme-chalk/dark/css-vars.css';
+@import './element-cyber-root.scss';
 
 // 解决抽屉弹出时，body宽度变化的问题
 .el-popup-parent--hidden {
@@ -24,5 +25,5 @@
 
 // 设置表单单选中行的背景颜色
 .el-table__body tr.current-row>td.el-table__cell {
-  background-color: #ecf5ff !important;
+  background-color: rgba(var(--dw-cyber-cyan-rgb), 0.11) !important;
 }

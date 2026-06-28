@@ -22,6 +22,7 @@ import {
   dealAgentConfigApi,
   getDealWorkflowOptionsApi
 } from '@/api/deal/agentConfig'
+import DealJsonFieldEditor from '../components/DealJsonFieldEditor.vue'
 
 defineOptions({ name: 'DealAgentOrchestration' })
 
@@ -64,7 +65,7 @@ const agentSpecs: Record<AgentCamp, AgentSpec> = {
     subtitle: '技术、交付、财务、法务、销售、总经理等多顾问协同支撑乙方用户。',
     resource: 'vendor-advisor-agents',
     listKey: 'vendorAgents',
-    accent: '#38bdf8'
+    accent: '#00E5FF'
   },
   buyer: {
     camp: 'buyer',
@@ -72,7 +73,7 @@ const agentSpecs: Record<AgentCamp, AgentSpec> = {
     subtitle: '模拟压价、压周期、扩范围、卡验收、压付款和质疑报价。',
     resource: 'buyer-opponent-agents',
     listKey: 'buyerAgents',
-    accent: '#f472b6',
+    accent: '#FF3B6B',
     jsonField: 'pressure_types_json',
     jsonLabel: '压力类型 JSON'
   },
@@ -82,7 +83,7 @@ const agentSpecs: Record<AgentCamp, AgentSpec> = {
     subtitle: '复盘利润、交付、法务、现金流、成单概率和沟通质量。',
     resource: 'review-agents',
     listKey: 'reviewAgents',
-    accent: '#8b5cf6',
+    accent: '#B253FF',
     jsonField: 'review_dimensions_json',
     jsonLabel: '复盘维度 JSON'
   }
@@ -1186,7 +1187,13 @@ onMounted(loadOptions)
     </div>
   </ContentWrap>
 
-  <ElDialog v-model="agentDialogVisible" :title="agentDialogTitle" width="720px" destroy-on-close>
+  <ElDialog
+    v-model="agentDialogVisible"
+    :title="agentDialogTitle"
+    width="960px"
+    class="deal-wide-dialog"
+    destroy-on-close
+  >
     <ElForm label-position="top" class="edit-form-grid">
       <ElFormItem label="Agent 名称">
         <ElInput v-model="agentForm.agent_name" clearable />
@@ -1216,7 +1223,7 @@ onMounted(loadOptions)
         <ElSwitch v-model="agentForm.is_primary" :active-value="1" :inactive-value="0" />
       </ElFormItem>
       <ElFormItem v-if="activeSpec.jsonField" :label="activeSpec.jsonLabel">
-        <ElInput v-model="agentForm[activeSpec.jsonField]" type="textarea" :rows="4" />
+        <DealJsonFieldEditor v-model="agentForm[activeSpec.jsonField]" kind="tag-list" />
       </ElFormItem>
       <ElFormItem label="排序">
         <ElInputNumber v-model="agentForm.sort" class="form-full" controls-position="right" />
@@ -1237,7 +1244,8 @@ onMounted(loadOptions)
   <ElDialog
     v-model="profileDialogVisible"
     :title="profileDialogTitle"
-    width="820px"
+    width="1080px"
+    class="deal-wide-dialog"
     destroy-on-close
   >
     <ElForm label-position="top" class="edit-form-grid">
@@ -1316,7 +1324,11 @@ onMounted(loadOptions)
         </ElSelect>
       </ElFormItem>
       <ElFormItem label="运行配置 JSON">
-        <ElInput v-model="profileForm.runtime_config_json" type="textarea" :rows="4" />
+        <DealJsonFieldEditor
+          v-model="profileForm.runtime_config_json"
+          kind="raw-json"
+          :raw-rows="6"
+        />
       </ElFormItem>
       <ElFormItem label="排序">
         <ElInputNumber v-model="profileForm.sort" class="form-full" controls-position="right" />
@@ -1336,7 +1348,13 @@ onMounted(loadOptions)
     </template>
   </ElDialog>
 
-  <ElDialog v-model="optionDialogVisible" :title="optionDialogTitle" width="820px" destroy-on-close>
+  <ElDialog
+    v-model="optionDialogVisible"
+    :title="optionDialogTitle"
+    width="1080px"
+    class="deal-wide-dialog"
+    destroy-on-close
+  >
     <ElForm label-position="top" class="edit-form-grid option-form-grid">
       <ElFormItem v-for="field in optionFields" :key="field.field" :label="field.label">
         <ElSwitch
@@ -1371,11 +1389,17 @@ onMounted(loadOptions)
             :value="row.id"
           />
         </ElSelect>
+        <DealJsonFieldEditor
+          v-else-if="field.type === 'json'"
+          v-model="optionForm[field.field]"
+          kind="raw-json"
+          :raw-rows="8"
+        />
         <ElInput
-          v-else-if="field.type === 'textarea' || field.type === 'json'"
+          v-else-if="field.type === 'textarea'"
           v-model="optionForm[field.field]"
           type="textarea"
-          :rows="field.type === 'json' ? 8 : 6"
+          :rows="6"
         />
         <ElInput v-else v-model="optionForm[field.field]" clearable />
       </ElFormItem>
@@ -1390,6 +1414,15 @@ onMounted(loadOptions)
 </template>
 
 <style scoped lang="less">
+:global(.deal-wide-dialog) {
+  max-width: calc(100vw - 32px);
+}
+
+:global(.deal-wide-dialog .el-dialog__body) {
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+}
+
 .ao-card-3d() {
   border: 1px solid var(--ao-card-border);
   border-radius: 10px;
@@ -1414,14 +1447,14 @@ onMounted(loadOptions)
   --ao-card-border: var(--dw-card-border, rgba(148, 162, 194, 0.16));
   --ao-card-shadow: var(--dw-card-shadow);
   --ao-card-shadow-hover: var(--dw-card-shadow-hover);
-  --ao-surface-active: rgba(139, 92, 246, 0.2);
+  --ao-surface-active: rgba(var(--dw-electric-purple-rgb), 0.2);
   --ao-border: rgba(148, 162, 194, 0.18);
-  --ao-border-strong: rgba(139, 92, 246, 0.36);
+  --ao-border-strong: rgba(var(--dw-laser-pink-rgb), 0.36);
   --ao-text-sub: #b8aed4;
-  --ao-success-bg: rgba(52, 211, 153, 0.1);
-  --ao-success-border: rgba(52, 211, 153, 0.28);
-  --ao-warn-bg: rgba(251, 191, 36, 0.08);
-  --ao-warn-border: rgba(251, 191, 36, 0.28);
+  --ao-success-bg: rgba(var(--dw-neon-cyan-rgb), 0.1);
+  --ao-success-border: rgba(var(--dw-neon-cyan-rgb), 0.28);
+  --ao-warn-bg: rgba(var(--dw-energy-yellow-rgb), 0.08);
+  --ao-warn-border: rgba(var(--dw-energy-yellow-rgb), 0.28);
 
   display: flex;
   flex: 1;
@@ -1486,10 +1519,10 @@ onMounted(loadOptions)
   padding: 7px 11px;
   border-color: var(--ao-success-border);
   background:
-    linear-gradient(165deg, rgba(52, 211, 153, 0.12) 0%, rgba(32, 38, 50, 0.96) 100%);
+    linear-gradient(165deg, rgba(var(--dw-neon-cyan-rgb), 0.12) 0%, rgba(32, 38, 50, 0.76) 100%);
   box-shadow:
     0 4px 12px rgba(4, 6, 12, 0.4),
-    inset 0 1px 0 rgba(52, 211, 153, 0.14),
+    inset 0 1px 0 rgba(var(--dw-neon-cyan-rgb), 0.14),
     inset 0 -2px 6px rgba(0, 0, 0, 0.22);
   gap: 10px;
   align-items: center;
@@ -1512,7 +1545,7 @@ onMounted(loadOptions)
   &.invalid {
     border-color: var(--ao-warn-border);
     background:
-      linear-gradient(165deg, rgba(251, 191, 36, 0.1) 0%, rgba(32, 38, 50, 0.96) 100%);
+      linear-gradient(165deg, rgba(var(--dw-energy-yellow-rgb), 0.1) 0%, rgba(32, 38, 50, 0.76) 100%);
 
     strong {
       color: #f0e4c8;
@@ -1537,7 +1570,7 @@ onMounted(loadOptions)
   padding: 7px 10px;
   border: 1px solid var(--el-border-color);
   border-radius: 8px;
-  background: #f8fafc;
+  background: rgba(var(--dw-star-blue-rgb), 0.62);
 
   strong,
   span {
@@ -1672,18 +1705,18 @@ onMounted(loadOptions)
   cursor: pointer;
 
   &:hover {
-    border-color: rgba(139, 92, 246, 0.32);
+    border-color: rgba(var(--dw-electric-purple-rgb), 0.32);
   }
 
   &.selected {
-    border-color: rgba(139, 92, 246, 0.5);
+    border-color: rgba(var(--dw-laser-pink-rgb), 0.5);
     background:
-      linear-gradient(180deg, rgba(139, 92, 246, 0.16) 0%, rgba(40, 46, 60, 0.97) 40%, rgba(30, 36, 48, 0.98) 100%);
+      linear-gradient(180deg, rgba(var(--dw-electric-purple-rgb), 0.16) 0%, rgba(24, 13, 63, 0.97) 40%, rgba(11, 6, 33, 0.98) 100%);
     box-shadow:
       0 8px 22px rgba(4, 6, 12, 0.5),
       inset 0 1px 0 rgba(200, 210, 230, 0.14),
       inset 0 -2px 8px rgba(0, 0, 0, 0.24),
-      0 0 14px rgba(139, 92, 246, 0.16);
+      0 0 14px rgba(var(--dw-electric-purple-rgb), 0.16);
 
     h3 {
       color: #f2eef8;
@@ -1715,8 +1748,8 @@ onMounted(loadOptions)
   margin-top: 8px;
   padding: 7px 9px;
   border-radius: 6px;
-  border: 1px solid rgba(139, 92, 246, 0.2);
-  background: rgba(139, 92, 246, 0.1);
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.2);
+  background: rgba(var(--dw-electric-purple-rgb), 0.1);
   color: #ddd6f0;
   font-weight: 600;
   line-height: 1.35;
@@ -1847,15 +1880,13 @@ onMounted(loadOptions)
 
 .edit-form-grid {
   display: grid;
-  max-height: 64vh;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 14px;
-  overflow: auto;
   padding-right: 6px;
 }
 
 .option-form-grid {
-  max-height: 68vh;
+  align-items: flex-start;
 }
 
 .form-full {

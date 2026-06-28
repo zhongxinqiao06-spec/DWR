@@ -10,6 +10,8 @@ export type DealFieldType =
   | 'object-list'
   | 'weighted-metrics'
   | 'condition-builder'
+  | 'upload'
+export type DealJsonShape = 'raw-json' | 'tag-list' | 'key-value-list' | 'object-list' | 'condition-builder'
 export type DealApiModule =
   | 'data'
   | 'vendorConfig'
@@ -30,6 +32,7 @@ export interface DealFieldConfig {
   width?: number | string
   options?: DealOption[]
   objectFields?: DealFieldConfig[]
+  jsonShape?: DealJsonShape
   metrics?: Array<{ field: string; label: string }>
   required?: boolean
 }
@@ -72,6 +75,7 @@ const p = (
 const j = (field: string, label: string): DealFieldConfig => p(field, label, 'json')
 const tags = (field: string, label: string): DealFieldConfig => p(field, label, 'tag-list')
 const kv = (field: string, label: string): DealFieldConfig => p(field, label, 'key-value-list')
+const upload = (field: string, label: string): DealFieldConfig => p(field, label, 'upload')
 const objects = (
   field: string,
   label: string,
@@ -100,15 +104,52 @@ const buyerModule = '甲方对抗配置'
 const agentModule = 'Agent 角色配置'
 
 export const dealPageConfigs: Record<string, DealPageConfig> = {
+  requirements: {
+    resource: 'requirements',
+    apiModule: 'data',
+    title: '需求管理',
+    module: dataModule,
+    description: '沉淀需求卡片、甲方画像字段和后续模型分析证据。',
+    keywordPlaceholder: '搜索需求、甲方、场景、摘要',
+    columns: [
+      p('requirement_title', '需求标题', 'text', 240),
+      p('buyer_name', '甲方名称', 'text', 160),
+      p('business_scenario', '业务场景', 'text', 160),
+      p('priority', '优先级', 'text', 100),
+      p('requirement_status', '需求状态', 'text', 110),
+      ...baseColumns
+    ],
+    formFields: [
+      n('project_id', '项目/机会ID'),
+      p('requirement_code', '需求编号'),
+      p('requirement_title', '需求标题'),
+      p('buyer_name', '甲方名称'),
+      p('business_scenario', '业务场景'),
+      p('budget_range', '预算范围'),
+      p('priority', '优先级'),
+      p('requirement_status', '需求状态'),
+      p('summary', '摘要', 'textarea'),
+      tags('scope_json', '需求范围'),
+      tags('pain_points_json', '痛点'),
+      objects('stakeholders_json', '干系人', [
+        p('role', '角色'),
+        p('name', '姓名'),
+        p('influence', '影响')
+      ]),
+      tags('tags_json', '标签')
+    ]
+  },
   materials: {
     resource: 'materials',
     apiModule: 'data',
-    title: '项目材料库',
+    title: '需求材料管理',
     module: dataModule,
-    description: '管理项目需求、招标文件、报价依据和解析状态。',
+    description: '管理需求文件、标书和沟通记录，保留解析状态与证据引用。',
     keywordPlaceholder: '搜索标题、摘要、来源',
     columns: [
       p('title', '标题', 'text', 220),
+      n('requirement_id', '需求ID'),
+      p('material_category', '材料分类', 'text', 120),
       p('material_type', '类型', 'text', 120),
       p('parse_status', '解析状态', 'text', 120),
       p('file_url', '文件地址'),
@@ -116,17 +157,38 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
     ],
     formFields: [
       n('project_id', '项目ID'),
+      n('requirement_id', '需求ID'),
+      {
+        ...p('material_category', '材料分类', 'select'),
+        options: [
+          { label: '需求文件', value: 'requirement_file' },
+          { label: '标书', value: 'bid_file' },
+          { label: '沟通记录', value: 'communication_record' }
+        ]
+      },
       p('material_type', '材料类型'),
       p('title', '标题'),
       p('source_type', '来源类型'),
       p('source_url', '来源URL'),
+      p('communication_channel', '沟通渠道'),
+      p('occurred_at', '发生时间'),
+      objects('participants_json', '参与人', [
+        p('name', '姓名'),
+        p('role', '角色'),
+        p('organization', '组织')
+      ]),
+      objects('evidence_json', '证据', [
+        p('field', '字段'),
+        p('quote', '原文/摘要'),
+        p('source', '来源')
+      ]),
       p('bucket', 'Bucket'),
       p('object_name', '对象名'),
-      p('file_url', '文件地址'),
+      upload('file_url', '文件地址'),
       p('summary', '摘要', 'textarea'),
       p('parse_status', '解析状态'),
       p('parsed_text_id', '解析文本ID'),
-      j('tags_json', '标签 JSON')
+      tags('tags_json', '标签')
     ]
   },
   'crawler-tasks': {
@@ -146,9 +208,74 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       n('source_id', '数据源ID'),
       p('task_name', '任务名称'),
       j('keywords_json', '关键词 JSON'),
+      p('buyer_keyword', '甲方关键词'),
+      p('search_scope', '搜索范围'),
+      p('provider', '搜索适配器'),
+      n('crawl_depth', '采集深度'),
+      { ...p('use_model_extract', '模型抽取', 'switch') },
       p('schedule_type', '调度类型'),
       { ...p('task_status', '任务状态', 'select'), options: taskStatusOptions },
       n('result_count', '结果数')
+    ]
+  },
+  'crawler-results': {
+    resource: 'crawler-results',
+    apiModule: 'data',
+    title: '采集结果',
+    module: dataModule,
+    description: '保存搜索和采集结果、结构化抽取、置信度与来源引用。',
+    keywordPlaceholder: '搜索甲方、标题、摘要、URL',
+    columns: [
+      p('title', '标题', 'text', 260),
+      p('buyer_keyword', '甲方关键词', 'text', 150),
+      p('source_category', '来源类型', 'text', 120),
+      p('ingest_status', '入库状态', 'text', 110),
+      p('url', 'URL'),
+      ...baseColumns
+    ],
+    formFields: [
+      n('task_id', '任务ID'),
+      p('buyer_keyword', '甲方关键词'),
+      p('source_category', '来源类型'),
+      p('title', '标题'),
+      p('url', 'URL'),
+      p('publish_time', '发布时间'),
+      p('summary', '摘要', 'textarea'),
+      p('content_markdown', '正文/Markdown', 'textarea'),
+      j('extracted_json', '抽取 JSON'),
+      n('confidence_score', '置信度'),
+      p('ingest_status', '入库状态'),
+      p('raw_ref', '原始引用'),
+      tags('matched_tags_json', '命中标签')
+    ]
+  },
+  'buyer-intel-records': {
+    resource: 'buyer-intel-records',
+    apiModule: 'data',
+    title: '甲方情报记录',
+    module: dataModule,
+    description: '沉淀公司基础信息、公开成交、新闻公告和结构化画像字段。',
+    keywordPlaceholder: '搜索甲方、公司、标题、URL',
+    columns: [
+      p('title', '标题', 'text', 260),
+      p('company_name', '公司名称', 'text', 160),
+      p('info_type', '情报类型', 'text', 130),
+      n('confidence_score', '置信度'),
+      p('source_url', '来源URL'),
+      ...baseColumns
+    ],
+    formFields: [
+      n('task_id', '任务ID'),
+      p('buyer_keyword', '甲方关键词'),
+      p('company_name', '公司名称'),
+      p('info_type', '情报类型'),
+      p('title', '标题'),
+      p('source_url', '来源URL'),
+      p('publish_time', '发布时间'),
+      p('summary', '摘要', 'textarea'),
+      j('extracted_json', '抽取 JSON'),
+      n('confidence_score', '置信度'),
+      j('evidence_json', '证据 JSON')
     ]
   },
   'history-projects': {
@@ -156,26 +283,48 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
     apiModule: 'data',
     title: '历史项目库',
     module: dataModule,
-    description: '沉淀过往项目金额、毛利、周期、结果和复盘经验。',
+    description: '沉淀甲方历史成交、采购偏好、金额、供应商和证据引用。',
     columns: [
-      p('project_name', '项目名称', 'text', 220),
+      p('buyer_name', '甲方名称', 'text', 160),
+      p('project_name', '项目/标的名称', 'text', 220),
       p('customer_industry', '行业', 'text', 120),
-      n('project_amount', '项目金额'),
-      n('gross_margin', '毛利'),
+      p('procurement_method', '采购方式', 'text', 120),
+      n('winning_amount', '成交金额'),
+      p('winning_vendor', '成交供应商', 'text', 160),
       p('result', '结果', 'text', 120),
       ...baseColumns
     ],
     formFields: [
-      p('project_name', '项目名称'),
+      p('buyer_name', '甲方名称'),
+      p('project_name', '项目/标的名称'),
+      p('tender_title', '招标/公告标题'),
       p('customer_industry', '行业'),
       p('customer_type', '客户类型'),
+      p('region', '地区'),
+      p('procurement_method', '采购方式'),
       n('project_amount', '项目金额'),
       n('quoted_amount', '报价金额'),
       n('final_amount', '最终金额'),
+      p('winning_vendor', '中标/成交供应商'),
+      n('winning_amount', '中标/成交金额'),
+      p('publish_time', '发布时间'),
+      p('source_url', '来源URL'),
       n('gross_margin', '毛利'),
       n('delivery_days', '交付周期'),
       p('result', '项目结果'),
-      j('risk_tags_json', '风险标签 JSON'),
+      tags('risk_tags_json', '风险标签'),
+      kv('scoring_criteria_json', '评分规则'),
+      tags('key_requirements_json', '核心需求'),
+      objects('competitors_json', '竞争对手', [
+        p('name', '名称'),
+        p('strategy', '策略'),
+        p('price', '价格')
+      ]),
+      objects('evidence_json', '证据引用', [
+        p('title', '标题'),
+        p('url', 'URL'),
+        p('summary', '摘要')
+      ]),
       p('review_summary', '复盘摘要', 'textarea')
     ]
   },
@@ -205,6 +354,33 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       n('chunk_count', '切块数')
     ]
   },
+  'vector-documents': {
+    resource: 'vector-documents',
+    apiModule: 'data',
+    title: '文档入库管理',
+    module: dataModule,
+    description: '管理进入向量集合的材料、采集结果和历史项目文档。',
+    keywordPlaceholder: '搜索标题、来源类型、入库状态',
+    columns: [
+      p('title', '文档标题', 'text', 240),
+      n('collection_id', '集合ID'),
+      p('source_type', '来源类型', 'text', 120),
+      n('chunk_count', '切块数'),
+      p('ingest_status', '入库状态', 'text', 120),
+      ...baseColumns
+    ],
+    formFields: [
+      n('collection_id', '集合ID'),
+      p('source_type', '来源类型'),
+      n('source_id', '来源ID'),
+      p('title', '文档标题'),
+      n('material_id', '材料ID'),
+      p('content_hash', '内容 Hash'),
+      n('chunk_count', '切块数'),
+      p('ingest_status', '入库状态'),
+      p('last_ingest_at', '最近入库时间')
+    ]
+  },
   'cleaning-rules': {
     resource: 'cleaning-rules',
     apiModule: 'data',
@@ -229,310 +405,28 @@ export const dealPageConfigs: Record<string, DealPageConfig> = {
       p('description', '说明', 'textarea')
     ]
   },
-  'vendor-role-profiles': {
-    resource: 'vendor-role-profiles',
-    apiModule: 'vendorConfig',
-    title: '乙方角色画像',
-    module: vendorModule,
-    description: '配置技术、交付、财务、法务、销售、总经理等乙方顾问角色。',
+  'field-mapping-rules': {
+    resource: 'field-mapping-rules',
+    apiModule: 'data',
+    title: '字段映射规则',
+    module: dataModule,
+    description: '维护公开数据到画像字段的映射、默认值和必填规则。',
+    keywordPlaceholder: '搜索来源字段、目标字段、转换类型',
     columns: [
-      p('role_name', '角色名称', 'text', 180),
-      p('role_type', '角色类型', 'text', 140),
-      p('responsibility', '职责'),
-      enabledField,
+      n('rule_id', '规则ID'),
+      p('source_field', '来源字段', 'text', 180),
+      p('target_field', '目标字段', 'text', 180),
+      p('transform_type', '转换类型', 'text', 130),
+      n('required', '必填'),
       ...baseColumns
     ],
     formFields: [
-      p('role_type', '角色类型'),
-      p('role_name', '角色名称'),
-      p('responsibility', '职责', 'textarea'),
-      kv('kpi_json', 'KPI 指标'),
-      tags('risk_focus_json', '风险关注'),
-      p('speech_style', '话术风格'),
-      { ...enabledField, type: 'switch' }
-    ]
-  },
-  'technical-capabilities': {
-    resource: 'technical-capabilities',
-    apiModule: 'vendorConfig',
-    title: '技术能力配置',
-    module: vendorModule,
-    description: '配置可承接技术栈、不可承接范围和关键技术风险。',
-    columns: [
-      p('capability_name', '能力名称', 'text', 220),
-      p('level', '能力等级', 'text', 120),
-      p('risk_notes', '风险提示'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('capability_name', '能力名称'),
-      j('tech_stack_json', '技术栈 JSON'),
-      j('supported_scope_json', '可承接范围 JSON'),
-      j('unsupported_scope_json', '不可承接范围 JSON'),
-      p('risk_notes', '风险提示', 'textarea'),
-      p('level', '能力等级')
-    ]
-  },
-  'delivery-capabilities': {
-    resource: 'delivery-capabilities',
-    apiModule: 'vendorConfig',
-    title: '交付能力配置',
-    module: vendorModule,
-    description: '维护团队类型、可用人数、标准周期、并发项目和验收支持能力。',
-    columns: [
-      p('team_type', '团队类型', 'text', 180),
-      n('available_people', '可用人数'),
-      n('standard_cycle_days', '标准周期'),
-      p('capacity_status', '产能状态', 'text', 120),
-      ...baseColumns
-    ],
-    formFields: [
-      p('team_type', '团队类型'),
-      n('available_people', '可用人数'),
-      n('parallel_project_limit', '并发项目上限'),
-      n('standard_cycle_days', '标准周期'),
-      j('acceptance_support_json', '验收支持 JSON'),
-      p('capacity_status', '产能状态')
-    ]
-  },
-  'cost-pricing-models': {
-    resource: 'cost-pricing-models',
-    apiModule: 'vendorConfig',
-    title: '成本报价模型',
-    module: vendorModule,
-    description: '维护人天成本、风险系数、毛利底线和报价公式。',
-    columns: [
-      p('model_name', '模型名称', 'text', 220),
-      n('person_day_cost', '人天成本'),
-      n('risk_factor', '风险系数'),
-      n('min_margin_rate', '毛利底线'),
-      enabledField,
-      ...baseColumns
-    ],
-    formFields: [
-      p('model_name', '模型名称'),
-      j('cost_items_json', '成本项 JSON'),
-      n('person_day_cost', '人天成本'),
-      n('risk_factor', '风险系数'),
-      n('min_margin_rate', '毛利底线'),
-      j('quote_formula_json', '报价公式 JSON'),
-      { ...enabledField, type: 'switch' }
-    ]
-  },
-  'legal-redlines': {
-    resource: 'legal-redlines',
-    apiModule: 'vendorConfig',
-    title: '法务红线配置',
-    module: vendorModule,
-    description: '维护责任、付款、验收、知识产权等合同红线。',
-    columns: [
-      p('redline_name', '红线名称', 'text', 220),
-      p('redline_type', '类型', 'text', 120),
-      p('severity', '级别', 'text', 100),
-      n('must_escalate', '升级'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('redline_name', '红线名称'),
-      p('redline_type', '红线类型'),
-      p('severity', '严重程度'),
-      j('trigger_condition_json', '触发条件 JSON'),
-      j('exchange_condition_json', '交换条件 JSON'),
-      n('must_escalate', '是否必须升级')
-    ]
-  },
-  'sales-concessions': {
-    resource: 'sales-concessions',
-    apiModule: 'vendorConfig',
-    title: '销售让步策略',
-    module: vendorModule,
-    description: '维护降价、范围、周期、付款等让步动作和交换条件。',
-    columns: [
-      p('strategy_name', '策略名称', 'text', 220),
-      p('scenario', '场景', 'text', 160),
-      p('concession_type', '让步类型', 'text', 120),
-      n('max_concession_value', '最大让步'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('strategy_name', '策略名称'),
-      p('scenario', '适用场景'),
-      p('concession_type', '让步类型'),
-      n('max_concession_value', '最大让步'),
-      j('required_exchange_json', '交换对价 JSON'),
-      p('approval_level', '审批层级')
-    ]
-  },
-  'executive-preferences': {
-    resource: 'executive-preferences',
-    apiModule: 'vendorConfig',
-    title: '总经理决策偏好',
-    module: vendorModule,
-    description: '配置利润、战略客户、现金流、交付风险、品牌影响的决策权重。',
-    columns: [
-      p('preference_name', '偏好名称', 'text', 220),
-      n('profit_weight', '利润'),
-      n('strategic_customer_weight', '战略客户'),
-      n('cashflow_weight', '现金流'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('preference_name', '偏好名称'),
-      n('profit_weight', '利润权重'),
-      n('strategic_customer_weight', '战略客户权重'),
-      n('cashflow_weight', '现金流权重'),
-      n('delivery_risk_weight', '交付风险权重'),
-      n('brand_weight', '品牌权重'),
-      j('decision_rule_json', '决策规则 JSON')
-    ]
-  },
-  'buyer-profile-templates': {
-    resource: 'buyer-profile-templates',
-    apiModule: 'buyerConfig',
-    title: '甲方画像模板',
-    module: buyerModule,
-    description: '配置采购风格、预算压力、决策链和常见施压偏好。',
-    columns: [
-      p('template_name', '模板名称', 'text', 220),
-      p('customer_type', '客户类型', 'text', 120),
-      p('budget_pressure', '预算压力', 'text', 120),
-      p('procurement_style', '采购风格'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('template_name', '模板名称'),
-      p('customer_type', '客户类型'),
-      p('budget_pressure', '预算压力'),
-      p('procurement_style', '采购风格'),
-      objects('decision_chain_json', '决策链', [
-        p('role', '决策角色'),
-        p('influence', '影响权重'),
-        p('concern', '关注点')
-      ]),
-      tags('pressure_preferences_json', '施压偏好')
-    ]
-  },
-  'price-pressure-strategies': {
-    resource: 'price-pressure-strategies',
-    apiModule: 'buyerConfig',
-    title: '压价策略配置',
-    module: buyerModule,
-    description: '配置甲方压价目标、话术、异议点和乙方反制提示。',
-    columns: [
-      p('strategy_name', '策略名称', 'text', 220),
-      n('target_discount_rate', '目标降幅'),
-      p('pressure_script', '施压话术'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('strategy_name', '策略名称'),
-      n('target_discount_rate', '目标降幅'),
-      p('pressure_script', '施压话术', 'textarea'),
-      j('objection_points_json', '异议点 JSON'),
-      p('vendor_counter_hint', '乙方反制提示', 'textarea')
-    ]
-  },
-  'schedule-pressure-strategies': {
-    resource: 'schedule-pressure-strategies',
-    apiModule: 'buyerConfig',
-    title: '压周期策略配置',
-    module: buyerModule,
-    description: '配置上线时间倒逼、压缩手段和交付风险提示。',
-    columns: [
-      p('strategy_name', '策略名称', 'text', 220),
-      n('target_days', '目标天数'),
-      p('risk_hint', '风险提示'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('strategy_name', '策略名称'),
-      n('target_days', '目标天数'),
-      j('compression_method_json', '压缩手段 JSON'),
-      p('risk_hint', '风险提示', 'textarea'),
-      j('counter_condition_json', '反制条件 JSON')
-    ]
-  },
-  'scope-expansion-strategies': {
-    resource: 'scope-expansion-strategies',
-    apiModule: 'buyerConfig',
-    title: '扩范围策略配置',
-    module: buyerModule,
-    description: '配置甲方新增需求、隐藏范围和边界冲突提示。',
-    columns: [
-      p('strategy_name', '策略名称', 'text', 220),
-      p('hidden_requirement_pattern', '隐藏需求'),
-      p('boundary_conflict_hint', '边界冲突'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('strategy_name', '策略名称'),
-      j('scope_items_json', '范围项 JSON'),
-      p('hidden_requirement_pattern', '隐藏需求模式', 'textarea'),
-      p('boundary_conflict_hint', '边界冲突提示', 'textarea'),
-      j('counter_condition_json', '反制条件 JSON')
-    ]
-  },
-  'acceptance-pressure-strategies': {
-    resource: 'acceptance-pressure-strategies',
-    apiModule: 'buyerConfig',
-    title: '验收施压策略',
-    module: buyerModule,
-    description: '配置验收标准模糊、拖延验收、整体验收等施压方式。',
-    columns: [
-      p('strategy_name', '策略名称', 'text', 220),
-      p('acceptance_risk_type', '验收风险', 'text', 140),
-      p('pressure_script', '施压话术'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('strategy_name', '策略名称'),
-      p('acceptance_risk_type', '验收风险类型'),
-      p('pressure_script', '施压话术', 'textarea'),
-      p('risk_hint', '风险提示', 'textarea'),
-      j('counter_condition_json', '反制条件 JSON')
-    ]
-  },
-  'payment-pressure-strategies': {
-    resource: 'payment-pressure-strategies',
-    apiModule: 'buyerConfig',
-    title: '付款施压策略',
-    module: buyerModule,
-    description: '配置账期、尾款比例和付款条件施压。',
-    columns: [
-      p('strategy_name', '策略名称', 'text', 220),
-      p('payment_term_type', '付款类型', 'text', 140),
-      n('target_days', '目标账期'),
-      n('tail_payment_rate', '尾款比例'),
-      ...baseColumns
-    ],
-    formFields: [
-      p('strategy_name', '策略名称'),
-      p('payment_term_type', '付款类型'),
-      n('target_days', '目标账期'),
-      n('tail_payment_rate', '尾款比例'),
-      p('cashflow_risk_hint', '现金流风险提示', 'textarea'),
-      j('counter_condition_json', '反制条件 JSON')
-    ]
-  },
-  'challenge-scripts': {
-    resource: 'challenge-scripts',
-    apiModule: 'buyerConfig',
-    title: '质疑话术库',
-    module: buyerModule,
-    description: '沉淀报价、团队、案例、技术路线等甲方质疑模板。',
-    columns: [
-      p('challenge_type', '质疑类型', 'text', 140),
-      p('question_text', '质疑话术'),
-      p('risk_level', '风险等级', 'text', 100),
-      ...baseColumns
-    ],
-    formFields: [
-      p('challenge_type', '质疑类型'),
-      p('question_text', '质疑话术', 'textarea'),
-      p('buyer_intent', '甲方意图'),
-      p('vendor_reply_hint', '乙方回应提示', 'textarea'),
-      p('risk_level', '风险等级'),
-      j('tags_json', '标签 JSON')
+      n('rule_id', '规则ID'),
+      p('source_field', '来源字段'),
+      p('target_field', '目标字段'),
+      p('transform_type', '转换类型'),
+      p('default_value', '默认值'),
+      { ...p('required', '必填', 'switch') }
     ]
   },
   'vendor-advisor-agents': {

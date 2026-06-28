@@ -1,19 +1,19 @@
 .dw-layout {
   color-scheme: dark;
-  --el-color-primary: #8b5cf6;
-  --el-color-primary-light-3: #a78bfa;
-  --el-color-primary-light-5: #c4b5fd;
-  --el-color-primary-light-7: rgba(139, 92, 246, 0.24);
-  --el-color-primary-light-8: rgba(139, 92, 246, 0.18);
-  --el-color-primary-light-9: rgba(139, 92, 246, 0.12);
-  --el-color-success-light-5: rgba(52, 211, 153, 0.32);
-  --el-color-success-light-7: rgba(52, 211, 153, 0.2);
-  --el-color-success-light-8: rgba(52, 211, 153, 0.14);
-  --el-color-success-light-9: rgba(52, 211, 153, 0.1);
-  --el-color-warning-light-5: rgba(251, 191, 36, 0.32);
-  --el-color-warning-light-7: rgba(251, 191, 36, 0.2);
-  --el-color-warning-light-8: rgba(251, 191, 36, 0.14);
-  --el-color-warning-light-9: rgba(251, 191, 36, 0.1);
+  --el-color-primary: var(--dw-neon-purple);
+  --el-color-primary-light-3: #a247ff;
+  --el-color-primary-light-5: var(--dw-electric-purple);
+  --el-color-primary-light-7: rgba(var(--dw-electric-purple-rgb), 0.28);
+  --el-color-primary-light-8: rgba(var(--dw-electric-purple-rgb), 0.2);
+  --el-color-primary-light-9: rgba(var(--dw-electric-purple-rgb), 0.12);
+  --el-color-success-light-5: rgba(var(--dw-neon-cyan-rgb), 0.32);
+  --el-color-success-light-7: rgba(var(--dw-neon-cyan-rgb), 0.2);
+  --el-color-success-light-8: rgba(var(--dw-neon-cyan-rgb), 0.14);
+  --el-color-success-light-9: rgba(var(--dw-neon-cyan-rgb), 0.1);
+  --el-color-warning-light-5: rgba(var(--dw-energy-yellow-rgb), 0.32);
+  --el-color-warning-light-7: rgba(var(--dw-energy-yellow-rgb), 0.2);
+  --el-color-warning-light-8: rgba(var(--dw-energy-yellow-rgb), 0.14);
+  --el-color-warning-light-9: rgba(var(--dw-energy-yellow-rgb), 0.1);
   --el-color-success: var(--dw-success);
   --el-color-warning: var(--dw-warning);
   --el-color-danger: var(--dw-error);
@@ -68,7 +68,7 @@
   .el-button {
     height: 36px;
     padding: 0 18px;
-    border-radius: var(--dw-radius-pill);
+    border-radius: var(--dw-radius-md);
     font-weight: 600;
     transition:
       transform 0.18s ease,
@@ -84,7 +84,7 @@
   .el-button--primary {
     position: relative;
     overflow: hidden;
-    border: 1px solid rgba(139, 92, 246, 0.5) !important;
+    border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.58) !important;
     color: #fff !important;
     background: var(--dw-gradient-brand) !important;
     box-shadow: var(--dw-glow-purple);
@@ -108,14 +108,14 @@
       background: radial-gradient(
         ellipse at 0% 0%,
         rgba(255, 255, 255, 0.22) 0%,
-        rgba(139, 92, 246, 0.18) 32%,
+        rgba(var(--dw-laser-pink-rgb), 0.18) 32%,
         transparent 72%
       );
     }
 
     &:hover,
     &:focus {
-      border-color: rgba(167, 139, 250, 0.6) !important;
+      border-color: rgba(var(--dw-electric-purple-rgb), 0.6) !important;
       color: #fff !important;
       background: var(--dw-gradient-brand-hover) !important;
       box-shadow: var(--dw-glow-purple-strong);
@@ -131,7 +131,7 @@
     &:focus {
       color: #fff !important;
       background: rgba(148, 162, 194, 0.14) !important;
-      border-color: rgba(139, 92, 246, 0.42) !important;
+      border-color: rgba(var(--dw-laser-pink-rgb), 0.42) !important;
       box-shadow: var(--dw-glow-purple-soft);
     }
   }
@@ -147,8 +147,8 @@
   .el-input__wrapper.is-focus,
   .el-textarea__inner:focus,
   .el-select__wrapper.is-focused {
-    border-color: rgba(139, 92, 246, 0.4) !important;
-    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.12) !important;
+    border-color: rgba(var(--dw-cyber-cyan-rgb), 0.64) !important;
+    box-shadow: 0 0 0 3px rgba(var(--dw-cyber-cyan-rgb), 0.1) !important;
   }
 
   .el-input__inner,
@@ -174,7 +174,7 @@
     --el-table-bg-color: transparent;
     --el-table-tr-bg-color: transparent;
     --el-table-header-bg-color: rgba(148, 162, 194, 0.1);
-    --el-table-row-hover-bg-color: rgba(139, 92, 246, 0.1);
+    --el-table-row-hover-bg-color: rgba(var(--dw-electric-purple-rgb), 0.12);
     --el-table-border-color: var(--dw-divider);
     --el-table-header-text-color: var(--dw-text-sub);
     --el-table-text-color: var(--dw-text-main);
@@ -264,7 +264,7 @@ body:has(.dw-layout) {
     &:hover,
     &.is-hovering {
       color: #fff;
-      background: rgba(139, 92, 246, 0.18);
+      background: rgba(var(--dw-electric-purple-rgb), 0.18);
     }
 
     &.is-selected {

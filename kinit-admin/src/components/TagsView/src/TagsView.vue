@@ -43,8 +43,6 @@ const appStore = useAppStore()
 
 const tagsViewIcon = computed(() => appStore.getTagsViewIcon)
 
-const isDark = computed(() => appStore.getIsDark)
-
 // 初始化tag
 const initTags = () => {
   affixTagArr.value = filterAffixTags(unref(routers))
@@ -263,7 +261,7 @@ watch(
   <div
     :id="prefixCls"
     :class="prefixCls"
-    class="flex w-full relative bg-[#fff] dark:bg-[var(--el-bg-color)]"
+    class="flex w-full relative bg-[var(--el-bg-color)]"
   >
     <span
       :class="`${prefixCls}__tool ${prefixCls}__tool--first`"
@@ -273,7 +271,7 @@ watch(
       <Icon
         icon="ep:d-arrow-left"
         color="var(--el-text-color-placeholder)"
-        :hover-color="isDark ? '#fff' : 'var(--el-color-black)'"
+        hover-color="var(--el-text-color-primary)"
       />
     </span>
     <div class="overflow-hidden flex-1">
@@ -370,7 +368,7 @@ watch(
                   {{ t(item?.meta?.title as string) }}
                   <Icon
                     :class="`${prefixCls}__item--close`"
-                    color="#333"
+                    color="var(--el-text-color-placeholder)"
                     icon="ant-design:close-outlined"
                     :size="12"
                     @click.prevent.stop="closeSelectedTag(item)"
@@ -390,7 +388,7 @@ watch(
       <Icon
         icon="ep:d-arrow-right"
         color="var(--el-text-color-placeholder)"
-        :hover-color="isDark ? '#fff' : 'var(--el-color-black)'"
+        hover-color="var(--el-text-color-primary)"
       />
     </span>
     <span
@@ -401,7 +399,7 @@ watch(
       <Icon
         icon="ant-design:reload-outlined"
         color="var(--el-text-color-placeholder)"
-        :hover-color="isDark ? '#fff' : 'var(--el-color-black)'"
+        hover-color="var(--el-text-color-primary)"
       />
     </span>
     <ContextMenu
@@ -465,7 +463,7 @@ watch(
         <Icon
           icon="ant-design:setting-outlined"
           color="var(--el-text-color-placeholder)"
-          :hover-color="isDark ? '#fff' : 'var(--el-color-black)'"
+          hover-color="var(--el-text-color-primary)"
         />
       </span>
     </ContextMenu>
@@ -515,7 +513,7 @@ watch(
     margin-left: 4px;
     font-size: 12px;
     cursor: pointer;
-    border: 1px solid #d9d9d9;
+    border: 1px solid var(--el-border-color-light);
     border-radius: 2px;
 
     &--close {

@@ -195,7 +195,7 @@ const formSchema = reactive<FormSchema[]>([
   //                 />
   //                 <ElCheckbox v-model={checkStrictly.value} label="父子联动" size="large" />
   //               </div>
-  //               <div class="max-h-420px b-1 b-solid b-[#e5e7eb] p-10px overflow-auto">
+  //               <div class="max-h-420px b-1 b-solid b-[var(--el-border-color-light)] p-10px overflow-auto">
   //                 <ElTree
   //                   ref={treeRef}
   //                   data={treeData.value}

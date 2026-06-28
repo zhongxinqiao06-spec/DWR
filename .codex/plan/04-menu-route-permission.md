@@ -18,30 +18,16 @@
 | 数据管理 | 历史项目库 | `/deal/data/history-projects` | `deal:data:history-project:view` | P0 |
 | 数据管理 | 向量库管理 | `/deal/data/vector-store` | `deal:data:vector-store:view` | P1 |
 | 数据管理 | 数据清洗规则 | `/deal/data/cleaning-rules` | `deal:data:cleaning-rule:view` | P1 |
-| 乙方作战配置 | 乙方角色画像 | `/deal/vendor/role-profiles` | `deal:vendor:role-profile:view` | P0 |
-| 乙方作战配置 | 技术能力配置 | `/deal/vendor/technical-capabilities` | `deal:vendor:technical-capability:view` | P0 |
-| 乙方作战配置 | 交付能力配置 | `/deal/vendor/delivery-capabilities` | `deal:vendor:delivery-capability:view` | P0 |
-| 乙方作战配置 | 成本报价模型 | `/deal/vendor/cost-pricing-models` | `deal:vendor:cost-pricing:view` | P0 |
-| 乙方作战配置 | 法务红线配置 | `/deal/vendor/legal-redlines` | `deal:vendor:legal-redline:view` | P0 |
-| 乙方作战配置 | 销售让步策略 | `/deal/vendor/sales-concessions` | `deal:vendor:sales-concession:view` | P0 |
-| 乙方作战配置 | 总经理决策偏好 | `/deal/vendor/executive-preferences` | `deal:vendor:executive-preference:view` | P0 |
-| 甲方对抗配置 | 甲方画像模板 | `/deal/buyer/profile-templates` | `deal:buyer:profile-template:view` | P0 |
-| 甲方对抗配置 | 压价策略配置 | `/deal/buyer/price-pressure-strategies` | `deal:buyer:price-pressure:view` | P0 |
-| 甲方对抗配置 | 压周期策略配置 | `/deal/buyer/schedule-pressure-strategies` | `deal:buyer:schedule-pressure:view` | P0 |
-| 甲方对抗配置 | 扩范围策略配置 | `/deal/buyer/scope-expansion-strategies` | `deal:buyer:scope-expansion:view` | P0 |
-| 甲方对抗配置 | 验收施压策略 | `/deal/buyer/acceptance-pressure-strategies` | `deal:buyer:acceptance-pressure:view` | P0 |
-| 甲方对抗配置 | 付款施压策略 | `/deal/buyer/payment-pressure-strategies` | `deal:buyer:payment-pressure:view` | P0 |
-| 甲方对抗配置 | 质疑话术库 | `/deal/buyer/challenge-scripts` | `deal:buyer:challenge-script:view` | P0 |
-| Agent 角色配置 | 乙方顾问 Agent | `/deal/agent-config/vendor-advisors` | `deal:agent-config:vendor-advisor:view` | P0 |
-| Agent 角色配置 | 甲方对抗 Agent | `/deal/agent-config/buyer-opponents` | `deal:agent-config:buyer-opponent:view` | P0 |
-| Agent 角色配置 | 裁判复盘 Agent | `/deal/agent-config/review-agents` | `deal:agent-config:review-agent:view` | P0 |
-| Agent 角色配置 | Prompt 模板管理 | `/deal/agent-config/prompts` | `deal:agent-config:prompt:view` | P0 |
-| Agent 角色配置 | 工具权限配置 | `/deal/agent-config/tool-permissions` | `deal:agent-config:tool-permission:view` | P0 |
-| Agent 角色配置 | 模型参数配置 | `/deal/agent-config/model-params` | `deal:agent-config:model-param:view` | P0 |
-| Agent 角色配置 | 输出 Schema 配置 | `/deal/agent-config/output-schemas` | `deal:agent-config:output-schema:view` | P0 |
+| 乙方画像配置 | 乙方画像配置 | `/deal/vendor/profile-settings` | `deal:vendor:profile:view` | P0 |
+| 甲方画像配置 | 甲方画像配置 | `/deal/buyer/profile-settings` | `deal:buyer:profile:view` | P0 |
+| Agent 角色配置 | 模型与密钥 | `/deal/agent-config/model-providers` | `deal:agent-config:model-provider:view` | P0 |
+| Agent 角色配置 | 能力编排中心 | `/deal/agent-config/capabilities` | `deal:agent-config:capability:view` | P0 |
+| Agent 角色配置 | Agent 编排中心 | `/deal/agent-config/orchestration` | `deal:agent-config:orchestration:view` | P0 |
 | 对抗工作台 | 对抗工作台 | `/deal/workbench` | `deal:workbench:view` | P0 |
 
-> 对抗工作台只作为一个独立页面进入。项目导入、乙方初评、甲方压力测试、用户介入、回合记录、方案与底线、最终话术、决策报告都作为页内步骤、标签页、锚点或抽屉承载，不再拆成独立菜单和独立路由。
+> 乙方画像配置和甲方画像配置是一级叶子菜单，点击后直接展示画像驾驶舱。旧的能力、报价、红线、让步、压价、周期、验收、付款、质疑话术不再作为菜单入口；这些能力由画像文本、角色画像、MCP 工具和 RAG 数据范围承载。
+
+> 对抗工作台只作为一个独立页面进入。项目需求、乙方分析、用户审批、甲方回应、多轮对话、存档读档、裁判报告都作为页内状态机承载。
 
 ## 操作权限补充
 
@@ -50,30 +36,26 @@
 | 操作 | 后缀 | 示例 |
 | --- | --- | --- |
 | 查看 | `view` | `deal:workbench:view` |
-| 新增 | `create` | `deal:vendor:role-profile:create` |
-| 编辑 | `update` | `deal:vendor:legal-redline:update` |
-| 删除 | `delete` | `deal:buyer:challenge-script:delete` |
+| 新增 | `create` | `deal:vendor:profile:create` |
+| 编辑 | `update` | `deal:vendor:profile:update` |
+| 删除 | `delete` | `deal:buyer:profile:delete` |
 | 执行 | `execute` | `deal:workbench:execute` |
 
 ## 第一阶段开发顺序
 
 1. 菜单、路由、权限码。
-2. 对抗工作台页面骨架和项目状态流转。
-3. 乙方作战配置基础模型和页面骨架。
-4. 甲方对抗配置基础模型和页面骨架。
-5. Agent 角色配置基础模型和接口占位。
-6. 数据管理的项目材料库和历史项目库。
-7. 爬虫、向量库、清洗规则保留空态和模型占位。
+2. 数据管理事实资产：项目材料、历史项目、爬虫结果、向量库、清洗规则。
+3. 甲乙方画像配置：数据范围选择、整体画像编辑、角色画像编辑、生成记录。
+4. Agent 编排中心：乙方/甲方阵营绑定已发布画像，Agent 绑定 Runtime Profile。
+5. 对抗工作台读取画像上下文运行真实 Agent。
 ## Real Agent Runtime 增量
 
 Agent 能力仍归在“Agent 角色配置”下，不新增一级菜单，避免和现有五个一级菜单重复。
 
-新增二级菜单：
-
 | 菜单 | 路由 | 组件 | 权限码 |
 | --- | --- | --- | --- |
-| 模型供应商配置 | `/deal/agent-config/model-providers` | `views/DealWarRoom/AgentConfig/ModelProvider` | `deal:agent-config:model-provider:view` |
-| Skill DAG 编排 | `/deal/agent-config/skill-dags` | `views/DealWarRoom/AgentConfig/SkillDag` | `deal:agent-config:skill-dag:view` |
-| RAG 调度配置 | `/deal/agent-config/rag-profiles` | `views/DealWarRoom/AgentConfig/RagProfile` | `deal:agent-config:rag-profile:view` |
+| 模型与密钥 | `/deal/agent-config/model-providers` | `views/DealWarRoom/AgentConfig/ModelProvider` | `deal:agent-config:model-provider:view` |
+| 能力编排中心 | `/deal/agent-config/capabilities` | `views/DealWarRoom/AgentConfig/CapabilityCenter` | `deal:agent-config:capability:view` |
+| Agent 编排中心 | `/deal/agent-config/orchestration` | `views/DealWarRoom/AgentConfig/AgentOrchestration` | `deal:agent-config:orchestration:view` |
 
-“工具权限配置”升级为标签页：基础工具权限、MCP Server、MCP Tool、MCP 权限策略；不额外新增 MCP 菜单。MCP 管理动作权限码为 `deal:agent-config:mcp:manage`。
+MCP Server、MCP Tool、MCP 权限策略、Skill DAG、RAG 调度、Prompt、Schema 都收敛到“能力编排中心”。阵营画像绑定收敛到“Agent 编排中心”。

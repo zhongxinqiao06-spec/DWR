@@ -1,2 +1,0 @@
-import o from"./DealCrudPage-CQSN1y5W.js";import{l as r,m as e,S as t}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const f=r({name:"DealCostPricingModel",__name:"CostPricingModel",setup(i){return(m,p)=>(e(),t(o,{resource:"cost-pricing-models"}))}});export{f as default};
-//# sourceMappingURL=CostPricingModel-NIPhpNUS.js.map

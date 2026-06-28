@@ -5,10 +5,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from apps.deal.agent_config import models as agent_models
-from apps.deal.buyer_config import models as buyer_models
 from apps.deal.data import models as data_models
 from apps.deal.system import models as system_models
-from apps.deal.vendor_config import models as vendor_models
 from apps.deal.workbench import models as workbench_models
 
 
@@ -33,13 +31,15 @@ SYSTEM_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
 )
 
 DATA_RESOURCE_SPECS: tuple[DealResourceSpec, ...] = (
-    DealResourceSpec("materials", "项目材料库", "data", data_models.DealProjectMaterial, ("title", "summary", "source_url")),
+    DealResourceSpec("requirements", "需求管理", "data", data_models.DealRequirement, ("requirement_title", "buyer_name", "business_scenario", "summary")),
+    DealResourceSpec("materials", "需求材料管理", "data", data_models.DealProjectMaterial, ("title", "summary", "source_url", "material_category")),
     DealResourceSpec("material-parse-records", "文档解析记录", "data", data_models.DealMaterialParseRecord, ("parser_type", "parse_status", "error_message")),
     DealResourceSpec("crawler-sources", "数据源管理", "data", data_models.DealCrawlerSource, ("name", "source_type", "base_url")),
-    DealResourceSpec("crawler-tasks", "采集任务管理", "data", data_models.DealCrawlerMiningTask, ("task_name", "task_status")),
-    DealResourceSpec("crawler-results", "采集结果管理", "data", data_models.DealCrawlerResult, ("title", "summary", "url")),
+    DealResourceSpec("crawler-tasks", "采集任务管理", "data", data_models.DealCrawlerMiningTask, ("task_name", "task_status", "buyer_keyword")),
+    DealResourceSpec("crawler-results", "采集结果管理", "data", data_models.DealCrawlerResult, ("title", "summary", "url", "buyer_keyword")),
+    DealResourceSpec("buyer-intel-records", "甲方情报记录", "data", data_models.DealBuyerIntelRecord, ("buyer_keyword", "company_name", "title", "summary", "source_url")),
     DealResourceSpec("crawler-logs", "采集日志", "data", data_models.DealCrawlerLog, ("run_id", "level", "message")),
-    DealResourceSpec("history-projects", "历史项目库", "data", data_models.DealHistoryProject, ("project_name", "review_summary", "result")),
+    DealResourceSpec("history-projects", "历史项目库", "data", data_models.DealHistoryProject, ("buyer_name", "project_name", "tender_title", "winning_vendor", "review_summary", "result")),
     DealResourceSpec("history-lessons", "历史项目复盘经验", "data", data_models.DealHistoryProjectLesson, ("title", "description", "suggestion")),
     DealResourceSpec("cleaning-rules", "数据清洗规则", "data", data_models.DealDataCleaningRule, ("rule_name", "rule_type", "target_type")),
     DealResourceSpec("field-mapping-rules", "字段映射规则", "data", data_models.DealFieldMappingRule, ("source_field", "target_field", "transform_type")),

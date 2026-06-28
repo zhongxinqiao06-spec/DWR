@@ -22,7 +22,7 @@
   .v-tags-view {
     height: var(--tags-view-height);
     background:
-      linear-gradient(90deg, rgba(139, 92, 246, 0.08) 0%, rgba(44, 40, 68, 0.92) 38%, rgba(44, 40, 68, 0.94) 100%) !important;
+      linear-gradient(90deg, rgba(var(--dw-electric-purple-rgb), 0.12) 0%, rgba(20, 12, 56, 0.92) 38%, rgba(15, 8, 42, 0.94) 100%) !important;
     border-bottom: 1px solid var(--dw-header-border) !important;
     backdrop-filter: blur(18px) saturate(1.15);
 
@@ -50,8 +50,8 @@
 
       &.is-active {
         color: #fff !important;
-        background: rgba(139, 92, 246, 0.12) !important;
-        border-bottom: 2px solid #8b5cf6 !important;
+        background: rgba(var(--dw-electric-purple-rgb), 0.14) !important;
+        border-bottom: 2px solid var(--dw-laser-pink) !important;
         box-shadow: none !important;
       }
 
@@ -71,7 +71,7 @@
 
   .el-backtop {
     background: var(--dw-surface) !important;
-    border: 1px solid rgba(139, 92, 246, 0.28);
+    border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.32);
     box-shadow: var(--dw-glow-purple-soft);
     backdrop-filter: var(--dw-glass-blur);
   }

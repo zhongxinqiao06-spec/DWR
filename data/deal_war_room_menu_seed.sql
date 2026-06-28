@@ -4,7 +4,8 @@
 -- Notes:
 --   1. Run this after the kinit base tables are initialized.
 --   2. This script writes vadmin_auth_menu and grants menus to admin roles.
---   3. 对抗工作台只保留一个页面：/deal/workbench。
+--   3. 乙方画像和甲方画像都是一级叶子菜单，不再套同名子页面。
+
 SET NAMES utf8mb4;
 
 USE `room_agent`;
@@ -15,21 +16,14 @@ DELETE FROM `vadmin_auth_menu` WHERE `id` BETWEEN 9001 AND 9099;
 INSERT INTO `vadmin_auth_menu`
 (`id`,`title`,`icon`,`redirect`,`component`,`path`,`disabled`,`hidden`,`order`,`menu_type`,`parent_id`,`perms`,`noCache`,`breadcrumb`,`affix`,`noTagsView`,`canTo`,`alwaysShow`,`create_datetime`,`update_datetime`,`delete_datetime`,`is_delete`)
 VALUES
-(9001,'数据管理','ep:files','/deal/data/materials','#','/deal/data',0,0,10,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
-(9002,'乙方作战配置','material-symbols:engineering','/deal/vendor/profile-settings','#','/deal/vendor',0,0,20,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
-(9003,'甲方对抗配置','material-symbols:psychology','/deal/buyer/profile-settings','#','/deal/buyer',0,0,30,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
+(9001,'数据管理','ep:files','/deal/data/requirements','#','/deal/data',0,0,10,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
+(9002,'乙方画像配置','material-symbols:engineering',NULL,'views/DealWarRoom/VendorConfig/OperationSettings','/deal/vendor/profile-settings',0,0,20,'1',NULL,'deal:vendor:profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9003,'甲方画像配置','material-symbols:psychology',NULL,'views/DealWarRoom/BuyerConfig/OperationSettings','/deal/buyer/profile-settings',0,0,30,'1',NULL,'deal:buyer:profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9004,'Agent 角色配置','carbon:bot','/deal/agent-config/model-providers','#','/deal/agent-config',0,0,40,'0',NULL,NULL,0,1,0,0,0,1,NOW(),NOW(),NULL,0),
 (9005,'对抗工作台','fluent:board-20-filled',NULL,'views/DealWarRoom/Workbench/Workbench','/deal/workbench',0,0,50,'1',NULL,'deal:workbench:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
-(9010,'项目材料库',NULL,NULL,'views/DealWarRoom/Data/MaterialLibrary','materials',0,0,10,'1',9001,'deal:data:material:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9011,'爬虫数据挖掘',NULL,NULL,'views/DealWarRoom/Data/CrawlerMining','crawler-mining',0,0,20,'1',9001,'deal:data:crawler-mining:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9012,'历史项目库',NULL,NULL,'views/DealWarRoom/Data/HistoryProject','history-projects',0,0,30,'1',9001,'deal:data:history-project:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9013,'向量库管理',NULL,NULL,'views/DealWarRoom/Data/VectorStore','vector-store',0,0,40,'1',9001,'deal:data:vector-store:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-(9014,'数据清洗规则',NULL,NULL,'views/DealWarRoom/Data/CleaningRule','cleaning-rules',0,0,50,'1',9001,'deal:data:cleaning-rule:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-
-(9020,'乙方画像配置',NULL,NULL,'views/DealWarRoom/VendorConfig/OperationSettings','profile-settings',0,0,10,'1',9002,'deal:vendor:profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
-
-(9030,'甲方画像配置',NULL,NULL,'views/DealWarRoom/BuyerConfig/OperationSettings','profile-settings',0,0,10,'1',9003,'deal:buyer:profile:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9010,'需求管理',NULL,NULL,'views/DealWarRoom/Data/RequirementManagement','requirements',0,0,10,'1',9001,'deal:data:requirements:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
+(9011,'数据挖掘',NULL,NULL,'views/DealWarRoom/Data/DataMining','mining',0,0,20,'1',9001,'deal:data:mining:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 
 (9041,'模型与密钥',NULL,NULL,'views/DealWarRoom/AgentConfig/ModelProvider','model-providers',0,0,10,'1',9004,'deal:agent-config:model-provider:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),
 (9042,'能力编排中心',NULL,NULL,'views/DealWarRoom/AgentConfig/CapabilityCenter','capabilities',0,0,20,'1',9004,'deal:agent-config:capability:view',0,1,0,0,0,0,NOW(),NOW(),NULL,0),

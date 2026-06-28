@@ -192,7 +192,7 @@ defineExpose({
                   </ElSelect>
                   <div
                     v-if="data.data_range === '3'"
-                    class="mt-3 max-h-[65vh] b-1 b-solid b-[#e5e7eb] p-10px overflow-auto"
+                    class="mt-3 max-h-[65vh] b-1 b-solid b-[var(--el-border-color-light)] p-10px overflow-auto"
                   >
                     <ElTree
                       ref="deptTreeRef"
@@ -213,7 +213,7 @@ defineExpose({
               <div class="yxt-divider"></div>
               <span>菜单权限</span>
             </div>
-            <div class="mt-5 max-h-[70vh] b-1 b-solid b-[#e5e7eb] p-10px overflow-auto box-border">
+            <div class="mt-5 max-h-[70vh] b-1 b-solid b-[var(--el-border-color-light)] p-10px overflow-auto box-border">
               <ElTree
                 ref="menuTreeRef"
                 :data="menuTreeData"
@@ -245,10 +245,12 @@ defineExpose({
 
 <style scoped lang="less">
 .yxt-divider {
-  background: #409eff;
+  background: linear-gradient(180deg, var(--dw-laser-pink), var(--dw-electric-purple));
+  box-shadow: 0 0 10px rgba(var(--dw-electric-purple-rgb), 0.48);
   width: 8px;
   height: 20px;
   display: inline-block;
   margin-right: 10px;
+  border-radius: var(--dw-radius-sm);
 }
 </style>

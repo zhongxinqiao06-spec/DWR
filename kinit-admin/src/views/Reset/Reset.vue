@@ -158,7 +158,10 @@ const getMenu = async () => {
   width: 500px;
   align-self: center;
   padding: 30px;
-  background-color: #fff;
-  border-radius: 30px;
+  background: var(--dw-card-bg);
+  border: 1px solid var(--dw-card-border);
+  border-radius: var(--dw-frame-radius);
+  box-shadow: var(--dw-card-shadow);
+  backdrop-filter: var(--dw-glass-blur);
 }
 </style>

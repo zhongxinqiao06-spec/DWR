@@ -7,6 +7,13 @@ import { useCssVar } from '@vueuse/core'
 import { unref } from 'vue'
 import { useDark } from '@vueuse/core'
 
+const CYBER_PRIMARY = '#7C14E0'
+const CYBER_SPACE = '#0B0621'
+const CYBER_STAR = '#151033'
+const LEGACY_PRIMARY = '#409eff'
+
+const normalizeThemeColor = (color?: string) => color?.trim().toLowerCase()
+
 interface AppState {
   breadcrumb: boolean
   breadcrumbIcon: boolean
@@ -69,19 +76,19 @@ export const useAppStore = defineStore('app', {
       currentSize: 'default', // 组件尺寸
       theme: {
         // 主题色
-        elColorPrimary: '#409eff',
+        elColorPrimary: CYBER_PRIMARY,
         // 左侧菜单边框颜色
-        leftMenuBorderColor: 'inherit',
+        leftMenuBorderColor: 'rgba(178, 83, 255, 0.24)',
         // 左侧菜单背景颜色
-        leftMenuBgColor: '#001529',
+        leftMenuBgColor: CYBER_SPACE,
         // 左侧菜单浅色背景颜色
-        leftMenuBgLightColor: '#0f2438',
+        leftMenuBgLightColor: CYBER_STAR,
         // 左侧菜单选中背景颜色
         leftMenuBgActiveColor: 'var(--el-color-primary)',
         // 左侧菜单收起选中背景颜色
         leftMenuCollapseBgActiveColor: 'var(--el-color-primary)',
         // 左侧菜单字体颜色
-        leftMenuTextColor: '#bfcbd9',
+        leftMenuTextColor: '#d7c9ff',
         // 左侧菜单选中字体颜色
         leftMenuTextActiveColor: '#fff',
         // logo字体颜色
@@ -89,13 +96,13 @@ export const useAppStore = defineStore('app', {
         // logo边框颜色
         logoBorderColor: 'inherit',
         // 头部背景颜色
-        topHeaderBgColor: '#fff',
+        topHeaderBgColor: CYBER_STAR,
         // 头部字体颜色
-        topHeaderTextColor: 'inherit',
+        topHeaderTextColor: '#f5f7ff',
         // 头部悬停颜色
-        topHeaderHoverColor: '#f6f6f6',
+        topHeaderHoverColor: 'rgba(178, 83, 255, 0.14)',
         // 头部边框颜色
-        topToolBorderColor: '#eee'
+        topToolBorderColor: 'rgba(178, 83, 255, 0.24)'
       },
 
       logoImage: '', // logo图片
@@ -272,7 +279,22 @@ export const useAppStore = defineStore('app', {
     setTheme(theme: ThemeTypes) {
       this.theme = Object.assign(this.theme, theme)
     },
+    migrateLegacyCyberTheme() {
+      if (normalizeThemeColor(this.theme.elColorPrimary) === normalizeThemeColor(LEGACY_PRIMARY)) {
+        this.theme.elColorPrimary = CYBER_PRIMARY
+      }
+      if (normalizeThemeColor(this.theme.leftMenuBgColor) === '#001529') {
+        this.theme.leftMenuBgColor = CYBER_SPACE
+      }
+      if (normalizeThemeColor(this.theme.leftMenuBgLightColor) === '#0f2438') {
+        this.theme.leftMenuBgLightColor = CYBER_STAR
+      }
+      if (normalizeThemeColor(this.theme.topHeaderBgColor) === '#fff') {
+        this.theme.topHeaderBgColor = CYBER_STAR
+      }
+    },
     setCssVarTheme() {
+      this.migrateLegacyCyberTheme()
       for (const key in this.theme) {
         setCssVar(`--${humpToUnderline(key)}`, this.theme[key])
       }
@@ -292,6 +314,7 @@ export const useAppStore = defineStore('app', {
       this.icpNumber = icpNumber
     },
     setPrimaryLight() {
+      this.migrateLegacyCyberTheme()
       if (this.theme.elColorPrimary) {
         const elColorPrimary = this.theme.elColorPrimary
         const color = this.isDark ? '#000000' : '#ffffff'
@@ -307,7 +330,7 @@ export const useAppStore = defineStore('app', {
       const isDarkColor = colorIsDark(color)
       const theme: Recordable = {
         // 左侧菜单边框颜色
-        leftMenuBorderColor: isDarkColor ? 'inherit' : '#eee',
+        leftMenuBorderColor: isDarkColor ? 'rgba(178, 83, 255, 0.24)' : 'rgba(178, 83, 255, 0.18)',
         // 左侧菜单背景颜色
         leftMenuBgColor: color,
         // 左侧菜单浅色背景颜色
@@ -321,22 +344,22 @@ export const useAppStore = defineStore('app', {
           ? 'var(--el-color-primary)'
           : hexToRGB(unref(primaryColor), 0.1),
         // 左侧菜单字体颜色
-        leftMenuTextColor: isDarkColor ? '#bfcbd9' : '#333',
+        leftMenuTextColor: isDarkColor ? '#d7c9ff' : '#2b174d',
         // 左侧菜单选中字体颜色
         leftMenuTextActiveColor: isDarkColor ? '#fff' : 'var(--el-color-primary)',
         // logo字体颜色
         logoTitleTextColor: isDarkColor ? '#fff' : 'inherit',
         // logo边框颜色
-        logoBorderColor: isDarkColor ? color : '#eee'
+        logoBorderColor: isDarkColor ? color : 'rgba(178, 83, 255, 0.18)'
       }
       this.setTheme(theme)
       this.setCssVarTheme()
     },
     setHeaderTheme(color: string) {
       const isDarkColor = colorIsDark(color)
-      const textColor = isDarkColor ? '#fff' : 'inherit'
-      const textHoverColor = isDarkColor ? lighten(color!, 6) : '#f6f6f6'
-      const topToolBorderColor = isDarkColor ? color : '#eee'
+      const textColor = isDarkColor ? '#fff' : '#2b174d'
+      const textHoverColor = isDarkColor ? lighten(color!, 6) : 'rgba(178, 83, 255, 0.14)'
+      const topToolBorderColor = isDarkColor ? color : 'rgba(178, 83, 255, 0.18)'
       setCssVar('--top-header-bg-color', color)
       setCssVar('--top-header-text-color', textColor)
       setCssVar('--top-header-hover-color', textHoverColor)

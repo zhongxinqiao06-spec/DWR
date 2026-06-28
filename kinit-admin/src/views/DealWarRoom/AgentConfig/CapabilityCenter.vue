@@ -17,6 +17,7 @@ import {
 import { ContentWrap } from '@/components/ContentWrap'
 import { BaseButton } from '@/components/Button'
 import { dealAgentConfigApi } from '@/api/deal/agentConfig'
+import DealJsonFieldEditor from '../components/DealJsonFieldEditor.vue'
 
 defineOptions({ name: 'DealCapabilityCenter' })
 
@@ -70,10 +71,10 @@ const campVisuals: Record<
   string,
   { label: string; category: string; color: string; borderColor: string }
 > = {
-  vendor: { label: '乙方', category: '乙方运行配置', color: '#2563eb', borderColor: '#93c5fd' },
-  buyer: { label: '甲方', category: '甲方运行配置', color: '#dc2626', borderColor: '#fca5a5' },
-  review: { label: '裁判', category: '裁判运行配置', color: '#7c3aed', borderColor: '#c4b5fd' },
-  shared: { label: '通用', category: '通用运行配置', color: '#475569', borderColor: '#cbd5e1' }
+  vendor: { label: '乙方', category: '乙方运行配置', color: '#00E5FF', borderColor: '#7AF4FF' },
+  buyer: { label: '甲方', category: '甲方运行配置', color: '#FF3B6B', borderColor: '#FF91AD' },
+  review: { label: '裁判', category: '裁判运行配置', color: '#B253FF', borderColor: '#FF4AFF' },
+  shared: { label: '通用', category: '通用运行配置', color: '#20F0C6', borderColor: '#8CF7E4' }
 }
 
 const getCampVisual = (camp?: string) => campVisuals[camp || 'shared'] || campVisuals.shared
@@ -525,16 +526,16 @@ const renderGraph = () => {
   graphChart.setOption(
     {
       color: [
-        '#2563eb',
-        '#dc2626',
-        '#7c3aed',
-        '#475569',
-        '#059669',
-        '#8b5cf6',
-        '#ea580c',
-        '#0891b2',
-        '#4b5563',
-        '#6366f1'
+        '#00E5FF',
+        '#FF3B6B',
+        '#B253FF',
+        '#20F0C6',
+        '#FFC400',
+        '#7C14E0',
+        '#FF4AFF',
+        '#6DF3FF',
+        '#9D91C4',
+        '#F5F7FF'
       ],
       tooltip: {
         formatter: (params: any) => params.data?.name || params.name
@@ -577,7 +578,7 @@ const renderGraph = () => {
             width: 150
           },
           edgeLabel: {
-            color: '#64748b',
+            color: '#9D91C4',
             fontSize: 10
           },
           lineStyle: {
@@ -861,7 +862,13 @@ onBeforeUnmount(() => {
     </div>
   </ContentWrap>
 
-  <ElDialog v-model="editDialogVisible" :title="editDialogTitle" width="860px" destroy-on-close>
+  <ElDialog
+    v-model="editDialogVisible"
+    :title="editDialogTitle"
+    width="1040px"
+    class="deal-wide-dialog"
+    destroy-on-close
+  >
     <ElForm label-position="top" class="resource-form-grid">
       <ElFormItem
         v-for="field in resourceMetaMap[editResource]?.fields || []"
@@ -895,11 +902,17 @@ onBeforeUnmount(() => {
             :value="option.value"
           />
         </ElSelect>
+        <DealJsonFieldEditor
+          v-else-if="field.type === 'json'"
+          v-model="editForm[field.field]"
+          kind="raw-json"
+          :raw-rows="7"
+        />
         <ElInput
-          v-else-if="field.type === 'textarea' || field.type === 'json'"
+          v-else-if="field.type === 'textarea'"
           v-model="editForm[field.field]"
           type="textarea"
-          :rows="field.type === 'json' ? 7 : 5"
+          :rows="5"
           resize="vertical"
         />
         <ElInput v-else v-model="editForm[field.field]" clearable />
@@ -913,6 +926,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="less">
+:global(.deal-wide-dialog) {
+  max-width: calc(100vw - 32px);
+}
+
+:global(.deal-wide-dialog .el-dialog__body) {
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+}
+
 .capability-page {
   display: flex;
   flex: 1;
@@ -1267,10 +1289,8 @@ onBeforeUnmount(() => {
 
 .resource-form-grid {
   display: grid;
-  max-height: 66vh;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 14px;
-  overflow: auto;
   padding-right: 6px;
 }
 

@@ -1,0 +1,2 @@
+import{r as t}from"./index-CivxeJXU.js";const e=s=>t.get({url:"/vadmin/system/tasks",params:s}),i=s=>t.post({url:"/vadmin/system/tasks",data:s}),n=s=>t.delete({url:`/vadmin/system/tasks?_id=${s}`}),u=(s,r)=>t.put({url:`/vadmin/system/tasks?_id=${s}`,data:r}),o=s=>t.get({url:`/vadmin/system/task?_id=${s}`}),d=()=>t.get({url:"/vadmin/system/task/group/options"}),p=s=>t.get({url:"/vadmin/system/task/records",params:s}),m=s=>t.post({url:`/vadmin/system/task?_id=${s}`});export{o as a,e as b,i as c,n as d,d as e,p as g,u as p,m as r};
+//# sourceMappingURL=task-C44Aw46L.js.map

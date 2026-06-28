@@ -1,0 +1,2 @@
+import{r as a}from"./index-CivxeJXU.js";const s=o=>a.post({url:"/vadmin/system/upload/image/to/oss",headersType:"multipart/form-data",data:o}),e=o=>a.post({url:"/vadmin/system/upload/video/to/oss",headersType:"multipart/form-data",data:o}),r=o=>a.post({url:"/vadmin/system/upload/file/to/oss",headersType:"multipart/form-data",data:o});export{e as a,r as b,s as u};
+//# sourceMappingURL=files-C3fiFQ9c.js.map

@@ -18,12 +18,26 @@ class DealRuntimeConfigContextService:
     """Build profile-scoped business context for Agent runtime and MCP/RAG."""
 
     data_resource_map: dict[str, dict[str, Any]] = {
+        "requirement": {
+            "model": data_models.DealRequirement,
+            "table": "deal_requirement",
+            "label": "需求卡片",
+            "name_fields": ["requirement_title", "buyer_name"],
+            "summary_fields": ["summary", "business_scenario", "budget_range"],
+        },
         "project_material": {
             "model": data_models.DealProjectMaterial,
             "table": "deal_project_material",
-            "label": "项目材料",
-            "name_fields": ["title", "material_type"],
+            "label": "需求材料",
+            "name_fields": ["title", "material_category"],
             "summary_fields": ["summary", "source_url", "file_url"],
+        },
+        "buyer_intel": {
+            "model": data_models.DealBuyerIntelRecord,
+            "table": "deal_buyer_intel_record",
+            "label": "甲方情报",
+            "name_fields": ["title", "company_name"],
+            "summary_fields": ["summary", "source_url", "info_type"],
         },
         "crawler_result": {
             "model": data_models.DealCrawlerResult,
@@ -94,7 +108,6 @@ class DealRuntimeConfigContextService:
             "scenario": scenario,
             "mode": "camp_profile" if profile else "missing_camp_profile",
             "camp_profile": profile_payload,
-            "operation_profile": None,
             "orchestration_binding": self.serialize(binding) if binding else None,
             "role_profile": role_summary,
             "camp_profile_id": profile.id if profile else None,
@@ -112,7 +125,7 @@ class DealRuntimeConfigContextService:
                 "vector_collection_count": len(vector_collection_ids),
                 "message": "运行时只读取画像配置授权的数据范围，并按 Agent 角色匹配角色画像。",
             },
-            "applied_rules_preview": [
+            "applied_data_preview": [
                 f"{item.get('source_label')}: {item.get('source_name')}" for item in data_scope[:12]
             ],
             "applied_config_refs": applied_refs,
@@ -135,7 +148,6 @@ class DealRuntimeConfigContextService:
             "scenario": "decision_report",
             "mode": "runtime_history",
             "camp_profile": None,
-            "operation_profile": None,
             "role_profile": None,
             "summary": {
                 "message": "裁判复盘读取运行过程、甲方输出、乙方输出和用户审批记录。",
@@ -148,7 +160,7 @@ class DealRuntimeConfigContextService:
             "data_scope": [],
             "vector_collection_ids": [],
             "agent_consumers": [],
-            "applied_rules_preview": [
+            "applied_data_preview": [
                 f"{ref.get('name') or ref.get('resource_key') or ref.get('resource')}: {ref.get('reason') or 'runtime history'}"
                 for ref in refs[:12]
             ],

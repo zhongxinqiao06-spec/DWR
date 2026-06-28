@@ -33,6 +33,11 @@ DROP TABLE IF EXISTS `deal_mcp_server`;
 DROP TABLE IF EXISTS `deal_skill_dag`;
 DROP TABLE IF EXISTS `deal_skill_definition`;
 DROP TABLE IF EXISTS `deal_agent_runtime_profile`;
+DROP TABLE IF EXISTS `deal_agent_orchestration_binding`;
+DROP TABLE IF EXISTS `deal_profile_generation_run`;
+DROP TABLE IF EXISTS `deal_role_profile_snapshot`;
+DROP TABLE IF EXISTS `deal_camp_profile_data_scope`;
+DROP TABLE IF EXISTS `deal_camp_profile`;
 DROP TABLE IF EXISTS `deal_operation_config_ref`;
 DROP TABLE IF EXISTS `deal_operation_data_scope`;
 DROP TABLE IF EXISTS `deal_operation_profile`;
@@ -68,12 +73,14 @@ DROP TABLE IF EXISTS `deal_field_mapping_rule`;
 DROP TABLE IF EXISTS `deal_data_cleaning_rule`;
 DROP TABLE IF EXISTS `deal_history_project_lesson`;
 DROP TABLE IF EXISTS `deal_history_project`;
+DROP TABLE IF EXISTS `deal_buyer_intel_record`;
 DROP TABLE IF EXISTS `deal_crawler_log`;
 DROP TABLE IF EXISTS `deal_crawler_result`;
 DROP TABLE IF EXISTS `deal_crawler_mining_task`;
 DROP TABLE IF EXISTS `deal_crawler_source`;
 DROP TABLE IF EXISTS `deal_material_parse_record`;
 DROP TABLE IF EXISTS `deal_project_material`;
+DROP TABLE IF EXISTS `deal_requirement`;
 DROP TABLE IF EXISTS `deal_workbench_archive`;
 DROP TABLE IF EXISTS `deal_opportunity_project`;
 DROP TABLE IF EXISTS `deal_route_permission`;
@@ -148,13 +155,50 @@ CREATE TABLE `deal_workbench_archive` (
   KEY `idx_deal_workbench_archive_status` (`archive_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='DealWarRoom workbench archive';
 
+CREATE TABLE `deal_requirement` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `project_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '关联项目/机会ID',
+  `requirement_code` VARCHAR(80) DEFAULT NULL COMMENT '需求编号',
+  `requirement_title` VARCHAR(200) NOT NULL COMMENT '需求标题',
+  `buyer_name` VARCHAR(160) DEFAULT NULL COMMENT '甲方名称',
+  `business_scenario` VARCHAR(160) DEFAULT NULL COMMENT '业务场景',
+  `budget_range` VARCHAR(80) DEFAULT NULL COMMENT '预算范围',
+  `priority` VARCHAR(40) DEFAULT NULL COMMENT '优先级',
+  `requirement_status` VARCHAR(40) NOT NULL DEFAULT 'draft' COMMENT '需求状态',
+  `summary` TEXT COMMENT '摘要',
+  `scope_json` JSON DEFAULT NULL COMMENT '需求范围JSON',
+  `pain_points_json` JSON DEFAULT NULL COMMENT '痛点JSON',
+  `stakeholders_json` JSON DEFAULT NULL COMMENT '干系人JSON',
+  `tags_json` JSON DEFAULT NULL COMMENT '标签JSON',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_requirement_project` (`project_id`),
+  KEY `idx_deal_requirement_code` (`requirement_code`),
+  KEY `idx_deal_requirement_title` (`requirement_title`),
+  KEY `idx_deal_requirement_buyer` (`buyer_name`),
+  KEY `idx_deal_requirement_status` (`requirement_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='需求管理卡片';
+
 CREATE TABLE `deal_project_material` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `project_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '关联项目ID',
+  `requirement_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '关联需求ID',
+  `material_category` VARCHAR(40) NOT NULL DEFAULT 'requirement_file' COMMENT '材料分类',
   `material_type` VARCHAR(40) NOT NULL COMMENT '材料类型',
   `title` VARCHAR(200) NOT NULL COMMENT '标题',
   `source_type` VARCHAR(40) DEFAULT NULL COMMENT '来源类型',
   `source_url` VARCHAR(500) DEFAULT NULL COMMENT '来源URL',
+  `communication_channel` VARCHAR(80) DEFAULT NULL COMMENT '沟通渠道',
+  `occurred_at` DATETIME DEFAULT NULL COMMENT '发生时间',
+  `participants_json` JSON DEFAULT NULL COMMENT '参与人JSON',
+  `evidence_json` JSON DEFAULT NULL COMMENT '证据JSON',
   `bucket` VARCHAR(80) DEFAULT NULL COMMENT 'MinIO bucket',
   `object_name` VARCHAR(300) DEFAULT NULL COMMENT 'MinIO object name',
   `file_url` VARCHAR(500) DEFAULT NULL COMMENT '文件访问地址',
@@ -175,6 +219,8 @@ CREATE TABLE `deal_project_material` (
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
   PRIMARY KEY (`id`),
   KEY `idx_deal_material_project` (`project_id`),
+  KEY `idx_deal_material_requirement` (`requirement_id`),
+  KEY `idx_deal_material_category` (`material_category`),
   KEY `idx_deal_material_type` (`material_type`),
   KEY `idx_deal_material_parse_status` (`parse_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='项目材料库';
@@ -224,9 +270,14 @@ CREATE TABLE `deal_crawler_source` (
 
 CREATE TABLE `deal_crawler_mining_task` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `source_id` BIGINT UNSIGNED NOT NULL COMMENT '数据源ID',
+  `source_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '数据源ID',
   `task_name` VARCHAR(160) NOT NULL COMMENT '任务名称',
   `keywords_json` JSON DEFAULT NULL COMMENT '关键词',
+  `buyer_keyword` VARCHAR(160) DEFAULT NULL COMMENT '甲方关键词',
+  `search_scope` VARCHAR(80) DEFAULT NULL COMMENT '搜索范围',
+  `provider` VARCHAR(80) DEFAULT NULL COMMENT '搜索适配器',
+  `crawl_depth` INT NOT NULL DEFAULT 1 COMMENT '采集深度',
+  `use_model_extract` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否模型抽取',
   `schedule_type` VARCHAR(40) DEFAULT 'manual' COMMENT '调度类型',
   `task_status` VARCHAR(40) DEFAULT 'not_started' COMMENT '任务状态',
   `last_run_at` DATETIME DEFAULT NULL COMMENT '上次运行',
@@ -242,17 +293,24 @@ CREATE TABLE `deal_crawler_mining_task` (
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
   PRIMARY KEY (`id`),
   KEY `idx_deal_crawler_task_source` (`source_id`),
+  KEY `idx_deal_crawler_task_buyer` (`buyer_keyword`),
   KEY `idx_deal_crawler_task_status` (`task_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='爬虫挖掘任务';
 
 CREATE TABLE `deal_crawler_result` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `task_id` BIGINT UNSIGNED NOT NULL COMMENT '任务ID',
+  `buyer_keyword` VARCHAR(160) DEFAULT NULL COMMENT '甲方关键词',
+  `source_category` VARCHAR(80) DEFAULT NULL COMMENT '来源类型',
   `title` VARCHAR(240) NOT NULL COMMENT '标题',
   `url` VARCHAR(500) DEFAULT NULL COMMENT 'URL',
   `publish_time` DATETIME DEFAULT NULL COMMENT '发布时间',
   `content_hash` VARCHAR(128) DEFAULT NULL COMMENT '内容Hash',
   `summary` TEXT COMMENT '摘要',
+  `content_markdown` MEDIUMTEXT COMMENT '正文/Markdown',
+  `extracted_json` JSON DEFAULT NULL COMMENT '结构化抽取',
+  `confidence_score` DECIMAL(6,4) DEFAULT NULL COMMENT '置信度',
+  `ingest_status` VARCHAR(40) NOT NULL DEFAULT 'collected' COMMENT '入库状态',
   `raw_ref` VARCHAR(200) DEFAULT NULL COMMENT '原始内容引用',
   `matched_tags_json` JSON DEFAULT NULL COMMENT '命中标签',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
@@ -264,8 +322,37 @@ CREATE TABLE `deal_crawler_result` (
   `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
   PRIMARY KEY (`id`),
-  KEY `idx_deal_crawler_result_task` (`task_id`)
+  KEY `idx_deal_crawler_result_task` (`task_id`),
+  KEY `idx_deal_crawler_result_buyer` (`buyer_keyword`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='爬虫挖掘结果';
+
+CREATE TABLE `deal_buyer_intel_record` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `task_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '采集任务ID',
+  `buyer_keyword` VARCHAR(160) NOT NULL COMMENT '甲方关键词',
+  `company_name` VARCHAR(160) DEFAULT NULL COMMENT '公司名称',
+  `info_type` VARCHAR(80) NOT NULL DEFAULT 'search_result' COMMENT '情报类型',
+  `title` VARCHAR(240) NOT NULL COMMENT '标题',
+  `source_url` VARCHAR(500) DEFAULT NULL COMMENT '来源URL',
+  `publish_time` DATETIME DEFAULT NULL COMMENT '发布时间',
+  `summary` TEXT COMMENT '摘要',
+  `extracted_json` JSON DEFAULT NULL COMMENT '结构化抽取',
+  `confidence_score` DECIMAL(6,4) DEFAULT NULL COMMENT '置信度',
+  `evidence_json` JSON DEFAULT NULL COMMENT '证据JSON',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
+  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
+  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
+  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
+  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
+  PRIMARY KEY (`id`),
+  KEY `idx_deal_buyer_intel_task` (`task_id`),
+  KEY `idx_deal_buyer_intel_keyword` (`buyer_keyword`),
+  KEY `idx_deal_buyer_intel_company` (`company_name`),
+  KEY `idx_deal_buyer_intel_type` (`info_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='甲方公开情报记录';
 
 CREATE TABLE `deal_crawler_log` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -289,16 +376,28 @@ CREATE TABLE `deal_crawler_log` (
 
 CREATE TABLE `deal_history_project` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `buyer_name` VARCHAR(160) DEFAULT NULL COMMENT '甲方名称',
   `project_name` VARCHAR(160) NOT NULL COMMENT '历史项目名称',
+  `tender_title` VARCHAR(240) DEFAULT NULL COMMENT '项目/标的公告名称',
   `customer_industry` VARCHAR(80) DEFAULT NULL COMMENT '客户行业',
   `customer_type` VARCHAR(40) DEFAULT NULL COMMENT '客户类型',
+  `region` VARCHAR(80) DEFAULT NULL COMMENT '地区',
+  `procurement_method` VARCHAR(80) DEFAULT NULL COMMENT '采购方式',
   `project_amount` DECIMAL(14,2) DEFAULT NULL COMMENT '项目金额',
   `quoted_amount` DECIMAL(14,2) DEFAULT NULL COMMENT '初始报价',
   `final_amount` DECIMAL(14,2) DEFAULT NULL COMMENT '最终金额',
+  `winning_vendor` VARCHAR(160) DEFAULT NULL COMMENT '中标/成交供应商',
+  `winning_amount` DECIMAL(14,2) DEFAULT NULL COMMENT '中标/成交金额',
+  `publish_time` DATETIME DEFAULT NULL COMMENT '发布时间',
+  `source_url` VARCHAR(500) DEFAULT NULL COMMENT '来源URL',
   `gross_margin` DECIMAL(6,4) DEFAULT NULL COMMENT '毛利率',
   `delivery_days` INT DEFAULT NULL COMMENT '交付周期',
   `result` VARCHAR(40) DEFAULT NULL COMMENT '结果',
   `risk_tags_json` JSON DEFAULT NULL COMMENT '风险标签',
+  `scoring_criteria_json` JSON DEFAULT NULL COMMENT '评分规则JSON',
+  `key_requirements_json` JSON DEFAULT NULL COMMENT '核心需求JSON',
+  `competitors_json` JSON DEFAULT NULL COMMENT '竞争对手JSON',
+  `evidence_json` JSON DEFAULT NULL COMMENT '证据引用JSON',
   `review_summary` TEXT COMMENT '复盘摘要',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
   `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
@@ -309,6 +408,9 @@ CREATE TABLE `deal_history_project` (
   `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
   `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
   PRIMARY KEY (`id`),
+  KEY `idx_deal_history_buyer` (`buyer_name`),
+  KEY `idx_deal_history_project_name` (`project_name`),
+  KEY `idx_deal_history_tender_title` (`tender_title`),
   KEY `idx_deal_history_customer_type` (`customer_type`),
   KEY `idx_deal_history_result` (`result`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='历史项目库';
@@ -461,272 +563,6 @@ CREATE TABLE `deal_vector_retrieval_test` (
   PRIMARY KEY (`id`),
   KEY `idx_deal_vector_test_collection` (`collection_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='RedisKV 检索测试';
-
-CREATE TABLE `deal_vendor_role_profile` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `role_type` VARCHAR(40) NOT NULL COMMENT '角色类型',
-  `role_name` VARCHAR(80) NOT NULL COMMENT '角色名称',
-  `responsibility` TEXT COMMENT '职责',
-  `kpi_json` JSON DEFAULT NULL COMMENT 'KPI',
-  `risk_focus_json` JSON DEFAULT NULL COMMENT '风险关注',
-  `speech_style` VARCHAR(200) DEFAULT NULL COMMENT '话术风格',
-  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_deal_vendor_role_type` (`role_type`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='乙方角色画像';
-
-CREATE TABLE `deal_technical_capability` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `capability_name` VARCHAR(120) NOT NULL COMMENT '能力名称',
-  `tech_stack_json` JSON DEFAULT NULL COMMENT '技术栈',
-  `supported_scope_json` JSON DEFAULT NULL COMMENT '可承接范围',
-  `unsupported_scope_json` JSON DEFAULT NULL COMMENT '不可承接范围',
-  `risk_notes` TEXT COMMENT '风险提示',
-  `level` VARCHAR(40) DEFAULT NULL COMMENT '能力等级',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='技术能力配置';
-
-CREATE TABLE `deal_delivery_capability` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `team_type` VARCHAR(80) NOT NULL COMMENT '团队类型',
-  `available_people` INT NOT NULL DEFAULT 0 COMMENT '可用人数',
-  `parallel_project_limit` INT NOT NULL DEFAULT 1 COMMENT '并发项目上限',
-  `standard_cycle_days` INT DEFAULT NULL COMMENT '标准周期',
-  `acceptance_support_json` JSON DEFAULT NULL COMMENT '验收支持',
-  `capacity_status` VARCHAR(40) DEFAULT NULL COMMENT '产能状态',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='交付能力配置';
-
-CREATE TABLE `deal_cost_pricing_model` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `model_name` VARCHAR(120) NOT NULL COMMENT '模型名称',
-  `cost_items_json` JSON DEFAULT NULL COMMENT '成本项',
-  `person_day_cost` DECIMAL(12,2) DEFAULT NULL COMMENT '人天成本',
-  `risk_factor` DECIMAL(6,4) DEFAULT 1.0000 COMMENT '风险系数',
-  `min_margin_rate` DECIMAL(6,4) DEFAULT NULL COMMENT '最低毛利率',
-  `quote_formula_json` JSON DEFAULT NULL COMMENT '报价公式',
-  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='成本报价模型';
-
-CREATE TABLE `deal_legal_redline` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `redline_name` VARCHAR(120) NOT NULL COMMENT '红线名称',
-  `redline_type` VARCHAR(40) NOT NULL COMMENT '红线类型',
-  `severity` VARCHAR(40) NOT NULL COMMENT '严重程度',
-  `trigger_condition_json` JSON DEFAULT NULL COMMENT '触发条件',
-  `exchange_condition_json` JSON DEFAULT NULL COMMENT '交换条件',
-  `must_escalate` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必须升级',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='法务红线配置';
-
-CREATE TABLE `deal_sales_concession_strategy` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `strategy_name` VARCHAR(120) NOT NULL COMMENT '策略名称',
-  `scenario` VARCHAR(120) DEFAULT NULL COMMENT '场景',
-  `concession_type` VARCHAR(40) NOT NULL COMMENT '让步类型',
-  `max_concession_value` DECIMAL(14,2) DEFAULT NULL COMMENT '最大让步值',
-  `required_exchange_json` JSON DEFAULT NULL COMMENT '必需交换条件',
-  `approval_level` VARCHAR(40) DEFAULT NULL COMMENT '审批层级',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='销售让步策略';
-
-CREATE TABLE `deal_executive_decision_preference` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `preference_name` VARCHAR(120) NOT NULL COMMENT '偏好名称',
-  `profit_weight` DECIMAL(6,4) DEFAULT NULL COMMENT '利润权重',
-  `strategic_customer_weight` DECIMAL(6,4) DEFAULT NULL COMMENT '战略客户权重',
-  `cashflow_weight` DECIMAL(6,4) DEFAULT NULL COMMENT '现金流权重',
-  `delivery_risk_weight` DECIMAL(6,4) DEFAULT NULL COMMENT '交付风险权重',
-  `brand_weight` DECIMAL(6,4) DEFAULT NULL COMMENT '品牌权重',
-  `decision_rule_json` JSON DEFAULT NULL COMMENT '决策规则',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='总经理决策偏好';
-
-CREATE TABLE `deal_buyer_profile_template` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `template_name` VARCHAR(120) NOT NULL COMMENT '模板名称',
-  `customer_type` VARCHAR(60) DEFAULT NULL COMMENT '客户类型',
-  `budget_pressure` VARCHAR(60) DEFAULT NULL COMMENT '预算压力',
-  `procurement_style` VARCHAR(100) DEFAULT NULL COMMENT '采购风格',
-  `decision_chain_json` JSON DEFAULT NULL COMMENT '决策链',
-  `pressure_preferences_json` JSON DEFAULT NULL COMMENT '施压偏好',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='甲方画像模板';
-
-CREATE TABLE `deal_price_pressure_strategy` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `strategy_name` VARCHAR(120) NOT NULL COMMENT '策略名称',
-  `target_discount_rate` DECIMAL(6,4) DEFAULT NULL COMMENT '目标降幅',
-  `pressure_script` TEXT COMMENT '施压话术',
-  `objection_points_json` JSON DEFAULT NULL COMMENT '质疑点',
-  `vendor_counter_hint` TEXT COMMENT '乙方反制建议',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='压价策略配置';
-
-CREATE TABLE `deal_schedule_pressure_strategy` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `strategy_name` VARCHAR(120) NOT NULL COMMENT '策略名称',
-  `target_days` INT DEFAULT NULL COMMENT '目标周期',
-  `compression_method_json` JSON DEFAULT NULL COMMENT '压缩手段',
-  `risk_hint` TEXT COMMENT '风险提示',
-  `counter_condition_json` JSON DEFAULT NULL COMMENT '反制条件',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='压周期策略配置';
-
-CREATE TABLE `deal_scope_expansion_strategy` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `strategy_name` VARCHAR(120) NOT NULL COMMENT '策略名称',
-  `scope_items_json` JSON DEFAULT NULL COMMENT '范围项',
-  `hidden_requirement_pattern` TEXT COMMENT '隐藏需求模式',
-  `boundary_conflict_hint` TEXT COMMENT '范围边界冲突提示',
-  `counter_condition_json` JSON DEFAULT NULL COMMENT '反制条件',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='扩范围策略配置';
-
-CREATE TABLE `deal_acceptance_pressure_strategy` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `strategy_name` VARCHAR(120) NOT NULL COMMENT '策略名称',
-  `acceptance_risk_type` VARCHAR(80) NOT NULL COMMENT '验收风险类型',
-  `pressure_script` TEXT COMMENT '施压话术',
-  `risk_hint` TEXT COMMENT '风险提示',
-  `counter_condition_json` JSON DEFAULT NULL COMMENT '反制条件',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='验收施压策略';
-
-CREATE TABLE `deal_payment_pressure_strategy` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `strategy_name` VARCHAR(120) NOT NULL COMMENT '策略名称',
-  `payment_term_type` VARCHAR(80) NOT NULL COMMENT '付款条件类型',
-  `target_days` INT DEFAULT NULL COMMENT '目标账期',
-  `tail_payment_rate` DECIMAL(6,4) DEFAULT NULL COMMENT '尾款比例',
-  `cashflow_risk_hint` TEXT COMMENT '现金流风险提示',
-  `counter_condition_json` JSON DEFAULT NULL COMMENT '反制条件',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='付款施压策略';
-
-CREATE TABLE `deal_challenge_script` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `challenge_type` VARCHAR(80) NOT NULL COMMENT '质疑类型',
-  `question_text` TEXT NOT NULL COMMENT '质疑话术',
-  `buyer_intent` VARCHAR(200) DEFAULT NULL COMMENT '甲方意图',
-  `vendor_reply_hint` TEXT COMMENT '乙方回复建议',
-  `risk_level` VARCHAR(40) DEFAULT NULL COMMENT '风险等级',
-  `tags_json` JSON DEFAULT NULL COMMENT '标签',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT '排序',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT '删除时间',
-  `is_delete` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否软删除',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='质疑话术库';
 
 CREATE TABLE `deal_prompt_template` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -1490,83 +1326,26 @@ CREATE TABLE `deal_agent_trace_index` (
   KEY `idx_deal_trace_task` (`agent_run_task_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent Trace 索引';
 
-INSERT INTO `deal_route_permission`
-(`id`,`menu_level_1`,`menu_level_2`,`route_path`,`permission_code`,`stage`,`component_path`,`sort`)
-VALUES
-(1,'数据管理','项目材料库','/deal/data/materials','deal:data:material:view','P0','views/DealWarRoom/Data/MaterialLibrary',1),
-(2,'数据管理','爬虫数据挖掘','/deal/data/crawler-mining','deal:data:crawler-mining:view','P1','views/DealWarRoom/Data/CrawlerMining',2),
-(3,'数据管理','历史项目库','/deal/data/history-projects','deal:data:history-project:view','P0','views/DealWarRoom/Data/HistoryProject',3),
-(4,'数据管理','向量库管理','/deal/data/vector-store','deal:data:vector-store:view','P1','views/DealWarRoom/Data/VectorStore',4),
-(5,'数据管理','数据清洗规则','/deal/data/cleaning-rules','deal:data:cleaning-rule:view','P1','views/DealWarRoom/Data/CleaningRule',5),
-(34,'乙方作战配置','乙方接单方案','/deal/vendor/operation-settings','deal:vendor:operation-settings:view','P0','views/DealWarRoom/VendorConfig/OperationSettings',5),
-(34,'乙方作战配置','乙方接单方案','/deal/vendor/operation-settings','deal:vendor:operation-settings:view','P0','views/DealWarRoom/VendorConfig/OperationSettings',5),
-(6,'乙方作战配置','乙方角色画像','/deal/vendor/role-profiles','deal:vendor:role-profile:view','P0','views/DealWarRoom/VendorConfig/RoleProfile',6),
-(7,'乙方作战配置','技术能力配置','/deal/vendor/technical-capabilities','deal:vendor:technical-capability:view','P0','views/DealWarRoom/VendorConfig/TechnicalCapability',7),
-(8,'乙方作战配置','交付能力配置','/deal/vendor/delivery-capabilities','deal:vendor:delivery-capability:view','P0','views/DealWarRoom/VendorConfig/DeliveryCapability',8),
-(9,'乙方作战配置','成本报价模型','/deal/vendor/cost-pricing-models','deal:vendor:cost-pricing:view','P0','views/DealWarRoom/VendorConfig/CostPricingModel',9),
-(10,'乙方作战配置','法务红线配置','/deal/vendor/legal-redlines','deal:vendor:legal-redline:view','P0','views/DealWarRoom/VendorConfig/LegalRedline',10),
-(11,'乙方作战配置','销售让步策略','/deal/vendor/sales-concessions','deal:vendor:sales-concession:view','P0','views/DealWarRoom/VendorConfig/SalesConcession',11),
-(12,'乙方作战配置','总经理决策偏好','/deal/vendor/executive-preferences','deal:vendor:executive-preference:view','P0','views/DealWarRoom/VendorConfig/ExecutivePreference',12),
-(35,'甲方对抗配置','甲方对抗方案','/deal/buyer/operation-settings','deal:buyer:operation-settings:view','P0','views/DealWarRoom/BuyerConfig/OperationSettings',12),
-(35,'甲方对抗配置','甲方对抗方案','/deal/buyer/operation-settings','deal:buyer:operation-settings:view','P0','views/DealWarRoom/BuyerConfig/OperationSettings',12),
-(13,'甲方对抗配置','甲方画像模板','/deal/buyer/profile-templates','deal:buyer:profile-template:view','P0','views/DealWarRoom/BuyerConfig/ProfileTemplate',13),
-(14,'甲方对抗配置','压价策略配置','/deal/buyer/price-pressure-strategies','deal:buyer:price-pressure:view','P0','views/DealWarRoom/BuyerConfig/PricePressure',14),
-(15,'甲方对抗配置','压周期策略配置','/deal/buyer/schedule-pressure-strategies','deal:buyer:schedule-pressure:view','P0','views/DealWarRoom/BuyerConfig/SchedulePressure',15),
-(16,'甲方对抗配置','扩范围策略配置','/deal/buyer/scope-expansion-strategies','deal:buyer:scope-expansion:view','P0','views/DealWarRoom/BuyerConfig/ScopeExpansion',16),
-(17,'甲方对抗配置','验收施压策略','/deal/buyer/acceptance-pressure-strategies','deal:buyer:acceptance-pressure:view','P0','views/DealWarRoom/BuyerConfig/AcceptancePressure',17),
-(18,'甲方对抗配置','付款施压策略','/deal/buyer/payment-pressure-strategies','deal:buyer:payment-pressure:view','P0','views/DealWarRoom/BuyerConfig/PaymentPressure',18),
-(19,'甲方对抗配置','质疑话术库','/deal/buyer/challenge-scripts','deal:buyer:challenge-script:view','P0','views/DealWarRoom/BuyerConfig/ChallengeScript',19),
-(20,'Agent 角色配置','乙方顾问 Agent','/deal/agent-config/vendor-advisors','deal:agent-config:vendor-advisor:view','P0','views/DealWarRoom/AgentConfig/VendorAdvisorAgent',20),
-(21,'Agent 角色配置','甲方对抗 Agent','/deal/agent-config/buyer-opponents','deal:agent-config:buyer-opponent:view','P0','views/DealWarRoom/AgentConfig/BuyerOpponentAgent',21),
-(22,'Agent 角色配置','裁判复盘 Agent','/deal/agent-config/review-agents','deal:agent-config:review-agent:view','P0','views/DealWarRoom/AgentConfig/ReviewAgent',22),
-(23,'Agent 角色配置','Prompt 模板管理','/deal/agent-config/prompts','deal:agent-config:prompt:view','P0','views/DealWarRoom/AgentConfig/PromptTemplate',23),
-(24,'Agent 角色配置','工具权限配置','/deal/agent-config/tool-permissions','deal:agent-config:tool-permission:view','P0','views/DealWarRoom/AgentConfig/ToolPermission',24),
-(25,'Agent 角色配置','模型参数配置','/deal/agent-config/model-params','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelParam',25),
-(26,'Agent 角色配置','输出 Schema 配置','/deal/agent-config/output-schemas','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/OutputSchema',26),
-(27,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
-(28,'Agent 角色配置','Skill DAG 编排','/deal/agent-config/skill-dags','deal:agent-config:skill-dag:view','P0','views/DealWarRoom/AgentConfig/SkillDag',28),
-(29,'Agent 角色配置','RAG 调度配置','/deal/agent-config/rag-profiles','deal:agent-config:rag-profile:view','P0','views/DealWarRoom/AgentConfig/RagProfile',29),
-(30,'Agent 角色配置','MCP 管理','/deal/agent-config/tool-permissions','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/ToolPermission',30),
-(31,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',31);
-
--- Normalize route permissions after Agent menu consolidation.
 DELETE FROM `deal_route_permission`;
 INSERT INTO `deal_route_permission`
 (`id`,`menu_level_1`,`menu_level_2`,`route_path`,`permission_code`,`stage`,`component_path`,`sort`)
 VALUES
-(1,'数据管理','项目材料库','/deal/data/materials','deal:data:material:view','P0','views/DealWarRoom/Data/MaterialLibrary',1),
-(2,'数据管理','爬虫数据挖掘','/deal/data/crawler-mining','deal:data:crawler-mining:view','P1','views/DealWarRoom/Data/CrawlerMining',2),
-(3,'数据管理','历史项目库','/deal/data/history-projects','deal:data:history-project:view','P0','views/DealWarRoom/Data/HistoryProject',3),
-(4,'数据管理','向量库管理','/deal/data/vector-store','deal:data:vector-store:view','P1','views/DealWarRoom/Data/VectorStore',4),
-(5,'数据管理','数据清洗规则','/deal/data/cleaning-rules','deal:data:cleaning-rule:view','P1','views/DealWarRoom/Data/CleaningRule',5),
-(6,'乙方作战配置','乙方角色画像','/deal/vendor/role-profiles','deal:vendor:role-profile:view','P0','views/DealWarRoom/VendorConfig/RoleProfile',6),
-(7,'乙方作战配置','技术能力配置','/deal/vendor/technical-capabilities','deal:vendor:technical-capability:view','P0','views/DealWarRoom/VendorConfig/TechnicalCapability',7),
-(8,'乙方作战配置','交付能力配置','/deal/vendor/delivery-capabilities','deal:vendor:delivery-capability:view','P0','views/DealWarRoom/VendorConfig/DeliveryCapability',8),
-(9,'乙方作战配置','成本报价模型','/deal/vendor/cost-pricing-models','deal:vendor:cost-pricing:view','P0','views/DealWarRoom/VendorConfig/CostPricingModel',9),
-(10,'乙方作战配置','法务红线配置','/deal/vendor/legal-redlines','deal:vendor:legal-redline:view','P0','views/DealWarRoom/VendorConfig/LegalRedline',10),
-(11,'乙方作战配置','销售让步策略','/deal/vendor/sales-concessions','deal:vendor:sales-concession:view','P0','views/DealWarRoom/VendorConfig/SalesConcession',11),
-(12,'乙方作战配置','总经理决策偏好','/deal/vendor/executive-preferences','deal:vendor:executive-preference:view','P0','views/DealWarRoom/VendorConfig/ExecutivePreference',12),
-(13,'甲方对抗配置','甲方画像模板','/deal/buyer/profile-templates','deal:buyer:profile-template:view','P0','views/DealWarRoom/BuyerConfig/ProfileTemplate',13),
-(14,'甲方对抗配置','压价策略配置','/deal/buyer/price-pressure-strategies','deal:buyer:price-pressure:view','P0','views/DealWarRoom/BuyerConfig/PricePressure',14),
-(15,'甲方对抗配置','压周期策略配置','/deal/buyer/schedule-pressure-strategies','deal:buyer:schedule-pressure:view','P0','views/DealWarRoom/BuyerConfig/SchedulePressure',15),
-(16,'甲方对抗配置','扩范围策略配置','/deal/buyer/scope-expansion-strategies','deal:buyer:scope-expansion:view','P0','views/DealWarRoom/BuyerConfig/ScopeExpansion',16),
-(17,'甲方对抗配置','验收施压策略','/deal/buyer/acceptance-pressure-strategies','deal:buyer:acceptance-pressure:view','P0','views/DealWarRoom/BuyerConfig/AcceptancePressure',17),
-(18,'甲方对抗配置','付款施压策略','/deal/buyer/payment-pressure-strategies','deal:buyer:payment-pressure:view','P0','views/DealWarRoom/BuyerConfig/PaymentPressure',18),
-(19,'甲方对抗配置','质疑话术库','/deal/buyer/challenge-scripts','deal:buyer:challenge-script:view','P0','views/DealWarRoom/BuyerConfig/ChallengeScript',19),
-(20,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',20),
-(21,'Agent 角色配置','能力编排中心','/deal/agent-config/capabilities','deal:agent-config:capability:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',21),
-(22,'Agent 角色配置','Agent 编排中心','/deal/agent-config/orchestration','deal:agent-config:orchestration:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',22),
-(23,'Agent 角色配置','乙方顾问 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:vendor-advisor:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',23),
-(24,'Agent 角色配置','甲方对抗 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:buyer-opponent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',24),
-(25,'Agent 角色配置','裁判复盘 Agent 权限','/deal/agent-config/orchestration','deal:agent-config:review-agent:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',25),
-(26,'Agent 角色配置','运行配置档案权限','/deal/agent-config/orchestration','deal:agent-config:runtime-profile:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',26),
-(27,'Agent 角色配置','模型参数权限','/deal/agent-config/model-providers','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',27),
-(28,'Agent 角色配置','Prompt 权限','/deal/agent-config/capabilities','deal:agent-config:prompt:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',28),
-(29,'Agent 角色配置','输出 Schema 权限','/deal/agent-config/capabilities','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',29),
-(30,'Agent 角色配置','Skill DAG 权限','/deal/agent-config/capabilities','deal:agent-config:skill-dag:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',30),
-(31,'Agent 角色配置','RAG 调度权限','/deal/agent-config/capabilities','deal:agent-config:rag-profile:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',31),
-(32,'Agent 角色配置','MCP 管理权限','/deal/agent-config/capabilities','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',32),
-(33,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',33);
+(1,'数据管理','需求管理','/deal/data/requirements','deal:data:requirements:view','P0','views/DealWarRoom/Data/RequirementManagement',1),
+(2,'数据管理','数据挖掘','/deal/data/mining','deal:data:mining:view','P0','views/DealWarRoom/Data/DataMining',2),
+(6,'乙方画像配置','乙方画像配置','/deal/vendor/profile-settings','deal:vendor:profile:view','P0','views/DealWarRoom/VendorConfig/OperationSettings',6),
+(7,'甲方画像配置','甲方画像配置','/deal/buyer/profile-settings','deal:buyer:profile:view','P0','views/DealWarRoom/BuyerConfig/OperationSettings',7),
+(8,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',8),
+(9,'Agent 角色配置','能力编排中心','/deal/agent-config/capabilities','deal:agent-config:capability:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',9),
+(10,'Agent 角色配置','Agent 编排中心','/deal/agent-config/orchestration','deal:agent-config:orchestration:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',10),
+(11,'Agent 角色配置','阵营画像绑定权限','/deal/agent-config/orchestration','deal:agent-config:orchestration-binding:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',11),
+(12,'Agent 角色配置','模型参数权限','/deal/agent-config/model-providers','deal:agent-config:model-param:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',12),
+(13,'Agent 角色配置','Prompt 权限','/deal/agent-config/capabilities','deal:agent-config:prompt:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',13),
+(14,'Agent 角色配置','输出 Schema 权限','/deal/agent-config/capabilities','deal:agent-config:output-schema:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',14),
+(15,'Agent 角色配置','Skill DAG 权限','/deal/agent-config/capabilities','deal:agent-config:skill-dag:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',15),
+(16,'Agent 角色配置','RAG 调度权限','/deal/agent-config/capabilities','deal:agent-config:rag-profile:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',16),
+(17,'Agent 角色配置','MCP 管理权限','/deal/agent-config/capabilities','deal:agent-config:mcp:manage','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',17),
+(18,'对抗工作台','对抗工作台','/deal/workbench','deal:workbench:view','P0','views/DealWarRoom/Workbench/Workbench',18),
+(19,'对抗工作台','执行工作台动作','/deal/workbench','deal:workbench:execute','P0','views/DealWarRoom/Workbench/Workbench',19);
 
 INSERT INTO `deal_opportunity_project`
 (`id`,`project_name`,`customer_name`,`customer_industry`,`customer_type`,`budget_range`,`expected_amount`,`expected_cycle_days`,`project_stage`,`source_channel`,`summary`,`sort`)
@@ -1574,13 +1353,19 @@ VALUES
 (1,'华东制造集团供应链协同平台一期','华东制造集团','制造业','strategic_customer','80万-120万',1180000.00,90,'reported','销售转介绍','甲方希望建设供应链协同平台一期，包含供应商门户、订单协同、基础报表和对接 ERP。甲方预算紧、希望 60 天上线，并要求验收后付款比例较高。',1),
 (2,'北城连锁零售会员数据看板','北城连锁零售','零售业','normal_customer','30万-50万',480000.00,45,'draft','官网线索','客户希望先做会员数据看板，材料尚不完整，等待补充接口清单。',2);
 
-INSERT INTO `deal_project_material`
-(`id`,`project_id`,`material_type`,`title`,`source_type`,`source_url`,`bucket`,`object_name`,`file_url`,`file_hash`,`file_size`,`content_type`,`summary`,`parse_status`,`parsed_text_id`,`tags_json`,`sort`)
+INSERT INTO `deal_requirement`
+(`id`,`project_id`,`requirement_code`,`requirement_title`,`buyer_name`,`business_scenario`,`budget_range`,`priority`,`requirement_status`,`summary`,`scope_json`,`pain_points_json`,`stakeholders_json`,`tags_json`,`sort`)
 VALUES
-(1,1,'requirement_doc','供应链协同平台一期需求说明','upload',NULL,'deal-war-room','materials/2026/demo/project-1/requirement.docx','http://127.0.0.1:9000/deal-war-room/materials/2026/demo/project-1/requirement.docx','sha256-demo-req-001',256000,'application/vnd.openxmlformats-officedocument.wordprocessingml.document','需求包含供应商门户、订单协同、报表和 ERP 对接。甲方希望 60 天上线。','parsed','mongo:material_text:1','["需求","范围","ERP","60天"]',1),
-(2,1,'buyer_feedback','甲方第一轮反馈纪要','manual',NULL,NULL,NULL,NULL,NULL,NULL,'text/plain','甲方认为报价偏高，要求总价降到 95 万以内，同时增加移动端审批。','parsed','mongo:material_text:2','["压价","扩范围","移动端"]',2),
-(3,1,'budget_hint','预算与付款偏好线索','manual',NULL,NULL,NULL,NULL,NULL,NULL,'text/plain','采购口头透露预算上限约 100 万，付款倾向 10%-40%-50%，尾款验收后 120 天。','parsed','mongo:material_text:3','["预算","付款","尾款"]',3),
-(4,2,'requirement_doc','会员数据看板初始需求','upload',NULL,'deal-war-room','materials/2026/demo/project-2/requirement.pdf','http://127.0.0.1:9000/deal-war-room/materials/2026/demo/project-2/requirement.pdf','sha256-demo-req-002',128000,'application/pdf','客户只提供了看板目标，缺少数据源和指标口径。','pending',NULL,'["看板","数据源待补充"]',4);
+(1,1,'REQ-2026-001','供应链协同平台一期需求','华东制造集团','供应链协同与 ERP 对接','80万-120万','high','confirmed','一期范围包括供应商门户、订单协同、基础报表和 ERP 对接，甲方希望 60 天上线。','["供应商门户","订单协同","基础报表","ERP 对接"]','["预算紧","上线周期短","验收边界需拆分"]','[{"role":"采购","name":"采购经理"},{"role":"业务","name":"供应链负责人"},{"role":"IT","name":"信息化负责人"}]','["制造业","供应链","ERP","高优先级"]',1),
+(2,2,'REQ-2026-002','会员数据看板初始需求','北城连锁零售','会员运营数据分析','30万-50万','medium','analyzing','客户先做会员数据看板，数据源与指标口径仍待补充。','["会员数据看板","指标口径梳理","数据源对接"]','["数据源不完整","指标定义未冻结"]','[{"role":"业务","name":"会员运营负责人"},{"role":"IT","name":"数据接口负责人"}]','["零售","数据看板","待补充"]',2);
+
+INSERT INTO `deal_project_material`
+(`id`,`project_id`,`requirement_id`,`material_category`,`material_type`,`title`,`source_type`,`source_url`,`communication_channel`,`occurred_at`,`participants_json`,`evidence_json`,`bucket`,`object_name`,`file_url`,`file_hash`,`file_size`,`content_type`,`summary`,`parse_status`,`parsed_text_id`,`tags_json`,`sort`)
+VALUES
+(1,1,1,'requirement_file','requirement_doc','供应链协同平台一期需求说明','upload',NULL,NULL,NULL,'[]','[{"field":"scope","source":"requirement.docx"}]','deal-war-room','materials/2026/demo/project-1/requirement.docx','http://127.0.0.1:9000/deal-war-room/materials/2026/demo/project-1/requirement.docx','sha256-demo-req-001',256000,'application/vnd.openxmlformats-officedocument.wordprocessingml.document','需求包含供应商门户、订单协同、报表和 ERP 对接。甲方希望 60 天上线。','parsed','mongo:material_text:1','["需求","范围","ERP","60天"]',1),
+(2,1,1,'communication_record','buyer_feedback','甲方第一轮反馈纪要','manual',NULL,'会议纪要','2026-06-24 16:00:00','[{"name":"采购经理","role":"甲方采购"},{"name":"销售负责人","role":"乙方销售"}]','[{"field":"price_pressure","quote":"总价降到 95 万以内"}]',NULL,NULL,NULL,NULL,NULL,'text/plain','甲方认为报价偏高，要求总价降到 95 万以内，同时增加移动端审批。','parsed','mongo:material_text:2','["压价","扩范围","移动端"]',2),
+(3,1,1,'communication_record','budget_hint','预算与付款偏好线索','manual',NULL,'电话沟通','2026-06-25 11:20:00','[{"name":"采购经理","role":"甲方采购"}]','[{"field":"budget","quote":"预算上限约 100 万"}]',NULL,NULL,NULL,NULL,NULL,'text/plain','采购口头透露预算上限约 100 万，付款倾向 10%-40%-50%，尾款验收后 120 天。','parsed','mongo:material_text:3','["预算","付款","尾款"]',3),
+(4,2,2,'requirement_file','requirement_doc','会员数据看板初始需求','upload',NULL,NULL,NULL,'[]','[{"field":"scope","source":"requirement.pdf"}]','deal-war-room','materials/2026/demo/project-2/requirement.pdf','http://127.0.0.1:9000/deal-war-room/materials/2026/demo/project-2/requirement.pdf','sha256-demo-req-002',128000,'application/pdf','客户只提供了看板目标，缺少数据源和指标口径。','pending',NULL,'["看板","数据源待补充"]',4);
 
 INSERT INTO `deal_material_parse_record`
 (`id`,`material_id`,`parser_type`,`parse_status`,`paragraph_count`,`text_length`,`error_message`,`started_at`,`finished_at`,`result_ref`)
@@ -1595,14 +1380,19 @@ VALUES
 (1,'公开招投标公告站','public_tender','https://example-tender.local','none','{"rateLimitPerMinute": 20, "allowedDomains": ["example-tender.local"]}',1,1);
 
 INSERT INTO `deal_crawler_mining_task`
-(`id`,`source_id`,`task_name`,`keywords_json`,`schedule_type`,`task_status`,`last_run_at`,`next_run_at`,`result_count`,`sort`)
+(`id`,`source_id`,`task_name`,`keywords_json`,`buyer_keyword`,`search_scope`,`provider`,`crawl_depth`,`use_model_extract`,`schedule_type`,`task_status`,`last_run_at`,`next_run_at`,`result_count`,`sort`)
 VALUES
-(1,1,'供应链协同平台公开案例挖掘','["供应链协同","制造业","ERP对接","验收"]','manual','succeeded','2026-06-27 08:50:00',NULL,1,1);
+(1,1,'华东制造集团公开情报挖掘','["华东制造集团","供应链协同","制造业","ERP对接","验收"]','华东制造集团','tender','searxng',1,1,'manual','succeeded','2026-06-27 08:50:00',NULL,1,1);
 
 INSERT INTO `deal_crawler_result`
-(`id`,`task_id`,`title`,`url`,`publish_time`,`content_hash`,`summary`,`raw_ref`,`matched_tags_json`,`sort`)
+(`id`,`task_id`,`buyer_keyword`,`source_category`,`title`,`url`,`publish_time`,`content_hash`,`summary`,`content_markdown`,`extracted_json`,`confidence_score`,`ingest_status`,`raw_ref`,`matched_tags_json`,`sort`)
 VALUES
-(1,1,'某制造企业供应链协同平台采购公告','https://example-tender.local/case/2026/001','2026-06-20 10:00:00','sha256-crawler-result-001','同类项目要求 90 天交付，付款为 30%-40%-30%，验收标准按模块验收。','mongo:crawler_raw:1','["同类项目","付款参考","周期参考"]',1);
+(1,1,'华东制造集团','tender_award','某制造企业供应链协同平台采购公告','https://example-tender.local/case/2026/001','2026-06-20 10:00:00','sha256-crawler-result-001','同类项目要求 90 天交付，付款为 30%-40%-30%，验收标准按模块验收。','同类项目公开公告显示，制造业供应链协同平台常见周期为 90 天，付款为 30%-40%-30%。','{"company_name":"华东制造集团","info_type":"tender_award","profile_fields":{"historical_deals":"供应链协同平台常见周期为 90 天，付款为 30%-40%-30%。","evidence_source":"https://example-tender.local/case/2026/001"},"procurement_signals":["公开招标","成交"]}',0.7800,'collected','mongo:crawler_raw:1','["同类项目","付款参考","周期参考"]',1);
+
+INSERT INTO `deal_buyer_intel_record`
+(`id`,`task_id`,`buyer_keyword`,`company_name`,`info_type`,`title`,`source_url`,`publish_time`,`summary`,`extracted_json`,`confidence_score`,`evidence_json`,`sort`)
+VALUES
+(1,1,'华东制造集团','华东制造集团','tender_award','某制造企业供应链协同平台采购公告','https://example-tender.local/case/2026/001','2026-06-20 10:00:00','同类项目要求 90 天交付，付款为 30%-40%-30%，验收标准按模块验收。','{"company_basic_info":"","historical_deals":"供应链协同平台常见周期为 90 天，付款为 30%-40%-30%。","procurement_preference":["公开招标","模块验收"],"budget_sensitivity":"关注总价与尾款账期"}',0.7800,'[{"title":"某制造企业供应链协同平台采购公告","url":"https://example-tender.local/case/2026/001"}]',1);
 
 INSERT INTO `deal_crawler_log`
 (`id`,`task_id`,`run_id`,`level`,`message`,`detail_json`,`happened_at`)
@@ -1610,10 +1400,10 @@ VALUES
 (1,1,'run-20260627-085000','info','采集完成，命中 1 条同类项目公告','{"fetched": 12, "matched": 1, "deduped": 0}','2026-06-27 08:50:15');
 
 INSERT INTO `deal_history_project`
-(`id`,`project_name`,`customer_industry`,`customer_type`,`project_amount`,`quoted_amount`,`final_amount`,`gross_margin`,`delivery_days`,`result`,`risk_tags_json`,`review_summary`,`sort`)
+(`id`,`buyer_name`,`project_name`,`tender_title`,`customer_industry`,`customer_type`,`region`,`procurement_method`,`project_amount`,`quoted_amount`,`final_amount`,`winning_vendor`,`winning_amount`,`publish_time`,`source_url`,`gross_margin`,`delivery_days`,`result`,`risk_tags_json`,`scoring_criteria_json`,`key_requirements_json`,`competitors_json`,`evidence_json`,`review_summary`,`sort`)
 VALUES
-(1,'华南汽配供应商门户项目','制造业','strategic_customer',980000.00,1120000.00,980000.00,0.2850,95,'accepted','["压价","ERP对接","验收边界"]','最终接受 12.5% 降价，但换取 30% 预付款和分模块验收，避免尾款过度后置。',1),
-(2,'西部装备售后服务平台','制造业','normal_customer',760000.00,820000.00,690000.00,0.1200,70,'loss_warning','["低毛利","范围蔓延","尾款拖延"]','报价让步未绑定范围冻结，后期新增接口导致毛利大幅下降。',2);
+(1,'华南汽配集团','华南汽配供应商门户项目','华南汽配集团供应商门户建设项目','制造业','strategic_customer','华南','公开招标',980000.00,1120000.00,980000.00,'本方公司',980000.00,'2025-11-18 10:00:00','https://example-tender.local/history/001',0.2850,95,'accepted','["压价","ERP对接","验收边界"]','{"price":35,"technical":35,"delivery":20,"service":10}','["供应商门户","ERP 对接","分模块验收"]','[{"name":"竞品A","strategy":"低价"},{"name":"竞品B","strategy":"本地服务"}]','[{"title":"中标公告","url":"https://example-tender.local/history/001"}]','最终接受 12.5% 降价，但换取 30% 预付款和分模块验收，避免尾款过度后置。',1),
+(2,'西部装备集团','西部装备售后服务平台','西部装备售后服务平台升级项目','制造业','normal_customer','西部','竞争性磋商',760000.00,820000.00,690000.00,'竞品A',690000.00,'2025-09-12 10:00:00','https://example-tender.local/history/002',0.1200,70,'loss_warning','["低毛利","范围蔓延","尾款拖延"]','{"price":45,"technical":30,"delivery":15,"service":10}','["售后服务流程","移动端工单","接口扩展"]','[{"name":"竞品A","strategy":"压低首期价格"}]','[{"title":"成交公告","url":"https://example-tender.local/history/002"}]','报价让步未绑定范围冻结，后期新增接口导致毛利大幅下降。',2);
 
 INSERT INTO `deal_history_project_lesson`
 (`id`,`history_project_id`,`lesson_type`,`title`,`description`,`impact`,`suggestion`,`sort`)
@@ -1656,84 +1446,33 @@ INSERT INTO `deal_vector_retrieval_test`
 VALUES
 (1,1,'制造业供应链项目合理交付周期和付款比例',3,'{"projectId":1}','[{"chunkKey":"deal:vector:project_materials_demo:chunk:crawler-001-0001","score":0.83},{"chunkKey":"deal:vector:project_materials_demo:chunk:req-001-0001","score":0.71}]',8,'redis_kv_mock',1);
 
-INSERT INTO `deal_vendor_role_profile`
-(`id`,`role_type`,`role_name`,`responsibility`,`kpi_json`,`risk_focus_json`,`speech_style`,`enabled`,`sort`)
-VALUES
-(1,'technical','技术顾问','评估技术可行性、架构风险和接口边界。','{"primary":["可实现性","架构复用","技术债控制"]}','["ERP接口复杂度","移动端新增范围","第三方系统依赖"]','技术判断直接，强调边界和依赖。',1,1),
-(2,'delivery','交付顾问','评估周期、产能、验收和项目管理风险。','{"primary":["按期交付","范围冻结","验收可控"]}','["60天上线","一次性验收","客户资源配合"]','务实，强调计划、里程碑和前置条件。',1,2),
-(3,'finance','财务顾问','评估成本、毛利、现金流和账期风险。','{"primary":["毛利率","现金流","回款周期"]}','["尾款120天","降价超过10%","新增范围无报价"]','数字化表达，关注底线和回款。',1,3),
-(4,'legal','法务顾问','识别违约、验收、付款、知识产权和责任边界。','{"primary":["硬红线不突破","责任上限","验收标准清晰"]}','["无限责任","验收标准模糊","源码交付"]','谨慎，给出红线和升级建议。',1,4),
-(5,'sales','销售顾问','平衡成交概率、客户关系和让步策略。','{"primary":["成交概率","客户推进","交换条件"]}','["无条件降价","战略客户关系","竞品压力"]','积极但要求让步换条件。',1,5),
-(6,'executive','总经理决策','综合利润、战略价值、风险和资源占用给出接单建议。','{"primary":["利润","战略价值","组织风险"]}','["低毛利","资源挤占","品牌机会"]','拍板视角，强调条件性接单。',1,6);
 
-INSERT INTO `deal_technical_capability`
-(`id`,`capability_name`,`tech_stack_json`,`supported_scope_json`,`unsupported_scope_json`,`risk_notes`,`level`,`sort`)
-VALUES
-(1,'供应链协同平台标准能力','["Vue3","FastAPI","MySQL","Redis","MinIO","ERP API Adapter"]','["供应商门户","订单协同","基础报表","单个ERP对接"]','["复杂移动端离线审批","多ERP深度双向同步","硬件设备接入"]','ERP 接口字段和甲方测试环境必须在第 2 周前确认。','strong',1);
 
-INSERT INTO `deal_delivery_capability`
-(`id`,`team_type`,`available_people`,`parallel_project_limit`,`standard_cycle_days`,`acceptance_support_json`,`capacity_status`,`sort`)
-VALUES
-(1,'标准 Web 交付小组',6,2,90,'{"supports":["模块验收","周例会","UAT缺陷闭环"],"notSupport":["无限次需求变更"]}','busy_but_available',1);
 
-INSERT INTO `deal_cost_pricing_model`
-(`id`,`model_name`,`cost_items_json`,`person_day_cost`,`risk_factor`,`min_margin_rate`,`quote_formula_json`,`enabled`,`sort`)
-VALUES
-(1,'Web 项目标准报价模型','{"pm":1800,"backend":2000,"frontend":1800,"test":1400,"ui":1500,"contingencyRate":0.15}',1800.00,1.1500,0.2800,'{"formula":"personDays * avgPersonDayCost * riskFactor / (1 - minMarginRate)","defaultPersonDays":430}',1,1);
 
-INSERT INTO `deal_legal_redline`
-(`id`,`redline_name`,`redline_type`,`severity`,`trigger_condition_json`,`exchange_condition_json`,`must_escalate`,`sort`)
-VALUES
-(1,'禁止无限责任','liability','hard','{"clause":"liability_cap","operator":"is_unlimited"}','{"required":"责任上限不超过合同总额100%"}',1,1),
-(2,'验收标准必须明确','acceptance','hard','{"clause":"acceptance","operator":"is_vague"}','{"required":"按模块定义验收标准和默认通过机制"}',1,2),
-(3,'尾款账期超过90天需升级','payment','soft','{"tailPaymentDays":{">":90}}','{"required":"提高预付款比例或增加里程碑付款"}',0,3);
 
-INSERT INTO `deal_sales_concession_strategy`
-(`id`,`strategy_name`,`scenario`,`concession_type`,`max_concession_value`,`required_exchange_json`,`approval_level`,`sort`)
-VALUES
-(1,'战略客户有限降价','甲方要求总价下降','discount',120000.00,'{"mustExchange":["30%预付款","模块验收","移动端进二期"]}','sales_director',1),
-(2,'周期压缩换范围冻结','甲方要求60天上线','schedule',30.00,'{"mustExchange":["冻结一期范围","甲方接口人驻场","验收按模块分批"]}','delivery_director',2);
 
-INSERT INTO `deal_executive_decision_preference`
-(`id`,`preference_name`,`profit_weight`,`strategic_customer_weight`,`cashflow_weight`,`delivery_risk_weight`,`brand_weight`,`decision_rule_json`,`sort`)
-VALUES
-(1,'稳健接单偏好',0.3000,0.2000,0.2000,0.2000,0.1000,'{"conditionalAcceptScore":70,"rejectIf":["hard_redline_hit","gross_margin_below_18"],"needReviewIf":["cashflow_risk_high","delivery_risk_high"]}',1);
 
-INSERT INTO `deal_buyer_profile_template`
-(`id`,`template_name`,`customer_type`,`budget_pressure`,`procurement_style`,`decision_chain_json`,`pressure_preferences_json`,`sort`)
-VALUES
-(1,'制造业强采购压价型甲方','strategic_customer','high','强势采购牵头，业务希望快上线，IT关注接口风险。','{"roles":["采购经理","业务负责人","IT经理","财务经理"],"decisionMode":"采购压价后业务拍板"}','["price","schedule","scope","acceptance","payment","quotation_challenge"]',1);
 
-INSERT INTO `deal_price_pressure_strategy`
-(`id`,`strategy_name`,`target_discount_rate`,`pressure_script`,`objection_points_json`,`vendor_counter_hint`,`sort`)
-VALUES
-(1,'目标压到百万以内',0.1500,'你们报价 118 万明显高于我们预算，必须压到 95 万以内才有继续谈的空间。','["预算不足","竞品报价更低","一期范围可简化"]','不要直接降到 95 万。建议给 108 万条件价，绑定 30% 预付款、移动端进二期、范围冻结。',1);
 
-INSERT INTO `deal_schedule_pressure_strategy`
-(`id`,`strategy_name`,`target_days`,`compression_method_json`,`risk_hint`,`counter_condition_json`,`sort`)
-VALUES
-(1,'60天必须上线',60,'["并行开发","减少测试周期","甲方内部催上线"]','60 天做完全部范围会压缩联调和验收，ERP 接口风险较高。','{"required":["冻结范围","甲方接口人驻场","验收按模块分批"]}',1);
 
-INSERT INTO `deal_scope_expansion_strategy`
-(`id`,`strategy_name`,`scope_items_json`,`hidden_requirement_pattern`,`boundary_conflict_hint`,`counter_condition_json`,`sort`)
-VALUES
-(1,'顺手增加移动端审批','["移动端审批","消息推送","领导驾驶舱简版"]','甲方把移动端说成只是几个页面，但实际涉及权限、审批流和消息。','移动端审批不属于一期供应商门户基础范围。','{"required":["移动端进入二期","或增加报价16万并延长20天"]}',1);
 
-INSERT INTO `deal_acceptance_pressure_strategy`
-(`id`,`strategy_name`,`acceptance_risk_type`,`pressure_script`,`risk_hint`,`counter_condition_json`,`sort`)
-VALUES
-(1,'整体验收后付款','overall_acceptance','我们希望所有模块完成后统一验收，避免中间反复确认。','整体验收会导致尾款和范围争议集中爆发。','{"required":["模块验收","验收材料模板前置","7日默认确认"]}',1);
 
-INSERT INTO `deal_payment_pressure_strategy`
-(`id`,`strategy_name`,`payment_term_type`,`target_days`,`tail_payment_rate`,`cashflow_risk_hint`,`counter_condition_json`,`sort`)
-VALUES
-(1,'尾款验收后120天','tail_payment_delay',120,0.5000,'尾款比例 50% 且账期 120 天，会造成现金流高风险。','{"required":["预付款提高至30%","尾款降至20%","里程碑付款"]}',1);
 
-INSERT INTO `deal_challenge_script`
-(`id`,`challenge_type`,`question_text`,`buyer_intent`,`vendor_reply_hint`,`risk_level`,`tags_json`,`sort`)
-VALUES
-(1,'quotation_challenge','为什么你们比另一家贵 20 多万？是不是方案做复杂了？','测试乙方是否愿意无条件降价','拆解报价，说明 ERP 联调、验收支持和项目管理投入；给条件价，不给裸降。','medium','["报价质疑","压价"]',1),
-(2,'team_challenge','你们能保证 60 天上线吗？如果不能为什么要选你们？','逼迫乙方承诺高风险周期','承诺阶段性交付，不承诺全范围 60 天；要求冻结范围和甲方接口资源。','high','["周期","承诺风险"]',2);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 INSERT INTO `deal_prompt_template`
 (`id`,`template_name`,`template_type`,`version`,`content`,`variables_json`,`enabled`,`sort`)
@@ -1745,7 +1484,7 @@ VALUES
 INSERT INTO `deal_tool_permission`
 (`id`,`tool_name`,`tool_type`,`permission_scope`,`config_json`,`enabled`,`sort`)
 VALUES
-(1,'project_material_reader','reader','vendor_advisor,buyer_opponent,review_agent','{"read":["deal_project_material","deal_vector_*"]}',1,1),
+(1,'project_material_reader','reader','vendor_advisor,buyer_opponent,review_agent','{"read":["deal_requirement","deal_project_material","deal_buyer_intel_record","deal_history_project","deal_vector_*"]}',1,1),
 (2,'baseline_reader','reader','vendor_advisor,review_agent','{"read":["deal_solution_baseline","deal_legal_redline"]}',1,2),
 (3,'report_writer','writer','review_agent','{"write":["deal_intake_decision_report","deal_final_communication_script"]}',1,3);
 
@@ -1847,63 +1586,61 @@ INSERT INTO `deal_rag_profile`
 VALUES
 (1,'project_materials_default','项目材料与历史项目默认 RAG','[1]',5,NULL,NULL,'请只引用项目材料、历史项目和切块检索命中的事实，不要编造合同条件。',1,1);
 
-INSERT INTO `deal_operation_profile`
-(`id`,`profile_code`,`profile_name`,`camp`,`scenario`,`description`,`enabled`,`status`,`sort`)
+INSERT INTO `deal_camp_profile`
+(`id`,`camp`,`profile_code`,`profile_name`,`version`,`source_digest`,`profile_text`,`profile_json`,`enabled`,`status`,`sort`)
 VALUES
-(1,'vendor_intake_default','乙方接单默认方案','vendor','vendor_assessment','承接数据管理中的项目材料、历史项目、向量集合和清洗规则，并组合乙方能力、报价、红线、让步和决策偏好。',1,1,1),
-(2,'buyer_opponent_default','甲方对抗默认方案','buyer','pressure_test','承接数据管理中的项目材料、历史项目、向量集合和清洗规则，并组合甲方画像、施压策略和质疑话术。',1,1,1);
+(1,'vendor','vendor_profile_default','乙方默认画像','v1','seed-vendor','乙方整体画像：以需求卡片、需求材料、甲方情报、采集结果、历史项目、向量集合和清洗规则作为可用事实资产。乙方目标是在不编造规则的前提下，由各角色围绕技术可行性、交付边界、报价依据、法务风险、销售沟通和最终接单决策进行分析。','{"camp":"vendor","source":"seed","principle":"only use selected data scopes"}',1,1,1),
+(2,'buyer','buyer_profile_default','甲方默认画像','v1','seed-buyer','甲方整体画像：以需求卡片、需求材料、甲方情报、历史项目、采集结果和向量集合为事实来源，模拟采购、业务、技术、财务和总经理视角的预算、周期、范围、验收和付款压力。','{"camp":"buyer","source":"seed","principle":"only use selected data scopes"}',1,1,1);
 
-INSERT INTO `deal_operation_data_scope`
+INSERT INTO `deal_camp_profile_data_scope`
 (`profile_id`,`source_type`,`source_id`,`purpose`,`required`,`weight`,`enabled`,`status`,`sort`)
 VALUES
-(1,'project_material',1,'runtime_context',1,1.000,1,1,1),
-(1,'project_material',2,'runtime_context',0,0.800,1,1,2),
-(1,'crawler_result',1,'runtime_context',0,0.500,1,1,3),
-(1,'history_project',1,'runtime_context',0,0.800,1,1,4),
-(1,'history_project',2,'runtime_context',0,0.800,1,1,5),
-(1,'vector_collection',1,'runtime_context',1,1.000,1,1,6),
-(1,'cleaning_rule',1,'runtime_context',0,0.500,1,1,7),
-(2,'project_material',1,'runtime_context',1,1.000,1,1,1),
-(2,'project_material',2,'runtime_context',0,0.800,1,1,2),
-(2,'crawler_result',1,'runtime_context',0,0.500,1,1,3),
-(2,'history_project',1,'runtime_context',0,0.800,1,1,4),
-(2,'history_project',2,'runtime_context',0,0.800,1,1,5),
-(2,'vector_collection',1,'runtime_context',1,1.000,1,1,6),
-(2,'cleaning_rule',1,'runtime_context',0,0.500,1,1,7);
+(1,'requirement',1,'profile_context',1,1.000,1,1,1),
+(1,'project_material',1,'profile_context',1,1.000,1,1,2),
+(1,'project_material',2,'profile_context',0,0.800,1,1,3),
+(1,'buyer_intel',1,'profile_context',0,0.800,1,1,4),
+(1,'crawler_result',1,'profile_context',0,0.600,1,1,5),
+(1,'history_project',1,'profile_context',0,0.800,1,1,6),
+(1,'history_project',2,'profile_context',0,0.800,1,1,7),
+(1,'vector_collection',1,'profile_context',1,1.000,1,1,8),
+(1,'cleaning_rule',1,'profile_context',0,0.500,1,1,9),
+(2,'requirement',1,'profile_context',1,1.000,1,1,1),
+(2,'project_material',1,'profile_context',1,1.000,1,1,2),
+(2,'project_material',2,'profile_context',0,0.800,1,1,3),
+(2,'buyer_intel',1,'profile_context',1,1.000,1,1,4),
+(2,'crawler_result',1,'profile_context',0,0.800,1,1,5),
+(2,'history_project',1,'profile_context',0,0.800,1,1,6),
+(2,'history_project',2,'profile_context',0,0.800,1,1,7),
+(2,'vector_collection',1,'profile_context',1,1.000,1,1,8),
+(2,'cleaning_rule',1,'profile_context',0,0.500,1,1,9);
 
-INSERT INTO `deal_operation_config_ref`
-(`profile_id`,`resource_key`,`resource_id`,`purpose`,`weight`,`enabled`,`status`,`sort`)
+INSERT INTO `deal_role_profile_snapshot`
+(`id`,`profile_id`,`camp`,`role_code`,`role_name`,`role_type`,`profile_text`,`profile_json`,`source_digest`,`enabled`,`status`,`sort`)
 VALUES
-(1,'role_profiles',1,'runtime_rule',1.000,1,1,1),
-(1,'role_profiles',2,'runtime_rule',1.000,1,1,2),
-(1,'role_profiles',3,'runtime_rule',1.000,1,1,3),
-(1,'role_profiles',4,'runtime_rule',1.000,1,1,4),
-(1,'role_profiles',5,'runtime_rule',1.000,1,1,5),
-(1,'role_profiles',6,'runtime_rule',1.000,1,1,6),
-(1,'technical_capabilities',1,'runtime_rule',1.000,1,1,7),
-(1,'delivery_capabilities',1,'runtime_rule',1.000,1,1,8),
-(1,'cost_pricing_models',1,'runtime_rule',1.000,1,1,9),
-(1,'legal_redlines',1,'runtime_rule',1.000,1,1,10),
-(1,'legal_redlines',2,'runtime_rule',1.000,1,1,11),
-(1,'legal_redlines',3,'runtime_rule',1.000,1,1,12),
-(1,'sales_concessions',1,'runtime_rule',1.000,1,1,13),
-(1,'sales_concessions',2,'runtime_rule',1.000,1,1,14),
-(1,'executive_preferences',1,'runtime_rule',1.000,1,1,15),
-(2,'profile_templates',1,'runtime_rule',1.000,1,1,1),
-(2,'price_pressure_strategies',1,'runtime_rule',1.000,1,1,2),
-(2,'schedule_pressure_strategies',1,'runtime_rule',1.000,1,1,3),
-(2,'scope_expansion_strategies',1,'runtime_rule',1.000,1,1,4),
-(2,'acceptance_pressure_strategies',1,'runtime_rule',1.000,1,1,5),
-(2,'payment_pressure_strategies',1,'runtime_rule',1.000,1,1,6),
-(2,'challenge_scripts',1,'runtime_rule',1.000,1,1,7),
-(2,'challenge_scripts',2,'runtime_rule',1.000,1,1,8);
+(1,1,'vendor','technical','乙方技术顾问','advisor','技术顾问只读取乙方默认画像授权的数据，重点判断接口、架构、数据安全和可承接范围。','{"roleCode":"technical","camp":"vendor"}','seed-vendor',1,1,1),
+(2,1,'vendor','delivery','乙方交付顾问','advisor','交付顾问只读取乙方默认画像授权的数据，重点判断周期、里程碑、资源投入和验收路径。','{"roleCode":"delivery","camp":"vendor"}','seed-vendor',1,1,2),
+(3,1,'vendor','finance','乙方财务顾问','advisor','财务顾问只读取乙方默认画像授权的数据，重点判断成本、报价依据、现金流和付款风险。','{"roleCode":"finance","camp":"vendor"}','seed-vendor',1,1,3),
+(4,1,'vendor','legal','乙方法务顾问','advisor','法务顾问只读取乙方默认画像授权的数据，重点判断责任边界、验收条款、付款条件和知识产权风险。','{"roleCode":"legal","camp":"vendor"}','seed-vendor',1,1,4),
+(5,1,'vendor','sales','乙方销售顾问','advisor','销售顾问只读取乙方默认画像授权的数据，重点组织客户沟通、让步交换和推进节奏。','{"roleCode":"sales","camp":"vendor"}','seed-vendor',1,1,5),
+(6,1,'vendor','executive','乙方总经理决策','primary','总经理主 Agent 读取全部乙方子 Agent 输出和画像授权数据，负责形成最终清单和是否发出的判断。','{"roleCode":"executive","camp":"vendor","primary":true}','seed-vendor',1,1,6),
+(7,2,'buyer','procurement','甲方采购经理','opponent','采购经理只读取甲方默认画像授权的数据，重点模拟价格、付款和供应商比较压力。','{"roleCode":"procurement","camp":"buyer"}','seed-buyer',1,1,1),
+(8,2,'buyer','business','甲方业务负责人','opponent','业务负责人只读取甲方默认画像授权的数据，重点模拟范围、上线目标和业务满意度压力。','{"roleCode":"business","camp":"buyer"}','seed-buyer',1,1,2),
+(9,2,'buyer','technical','甲方技术评审','opponent','技术评审只读取甲方默认画像授权的数据，重点模拟接口、架构、验收标准和技术风险质疑。','{"roleCode":"technical","camp":"buyer"}','seed-buyer',1,1,3),
+(10,2,'buyer','finance','甲方财务预算','opponent','财务预算角色只读取甲方默认画像授权的数据，重点模拟预算冻结、账期和付款比例压力。','{"roleCode":"finance","camp":"buyer"}','seed-buyer',1,1,4),
+(11,2,'buyer','executive','甲方总经理决策','primary','甲方主 Agent 读取全部甲方子 Agent 输出和画像授权数据，负责形成最终认可、继续压测或终止判断。','{"roleCode":"executive","camp":"buyer","primary":true}','seed-buyer',1,1,5);
+
+INSERT INTO `deal_agent_orchestration_binding`
+(`id`,`camp`,`camp_profile_id`,`enabled`,`status`,`sort`)
+VALUES
+(1,'vendor',1,1,1,1),
+(2,'buyer',2,1,1,2);
 
 INSERT INTO `deal_agent_runtime_profile`
-(`id`,`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`operation_profile_id`,`runtime_config_json`,`enabled`,`sort`)
+(`id`,`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`runtime_config_json`,`enabled`,`sort`)
 VALUES
-(1,'vendor_default_runtime','乙方顾问默认运行配置','vendor',1,1,1,1,1,1,1,'{"stream":true,"jsonMode":true}',1,1),
-(2,'buyer_default_runtime','甲方对抗默认运行配置','buyer',2,2,2,2,1,2,2,'{"stream":true,"pressureTypes":["price","schedule","scope","acceptance","payment","challenge"]}',1,2),
-(3,'review_default_runtime','裁判复盘默认运行配置','review',1,3,3,3,1,3,NULL,'{"stream":true,"jsonMode":true}',1,3);
+(1,'vendor_default_runtime','乙方顾问默认运行配置','vendor',1,1,1,1,1,1,'{"stream":true,"jsonMode":true}',1,1),
+(2,'buyer_default_runtime','甲方对抗默认运行配置','buyer',2,2,2,2,1,2,'{"stream":true,"pressureTypes":["price","schedule","scope","acceptance","payment","challenge"]}',1,2),
+(3,'review_default_runtime','裁判复盘默认运行配置','review',1,3,3,3,1,3,'{"stream":true,"jsonMode":true}',1,3);
 
 INSERT INTO `deal_vendor_advisor_agent`
 (`id`,`agent_name`,`advisor_type`,`role_profile_id`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`sort`)
@@ -1918,7 +1655,7 @@ VALUES
 INSERT INTO `deal_buyer_opponent_agent`
 (`id`,`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`sort`)
 VALUES
-(1,'强势采购甲方对抗 Agent',1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,2,1,1,1);
+(1,'强势采购甲方对抗 Agent',NULL,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',2,2,2,2,1,1,1);
 
 INSERT INTO `deal_review_agent`
 (`id`,`agent_name`,`review_dimensions_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`enabled`,`sort`)
@@ -2036,26 +1773,19 @@ SET @buyer_mcp_policy_id := (
   ORDER BY `sort`, `id`
   LIMIT 1
 );
-SET @buyer_profile_template_id := (
-  SELECT `id`
-  FROM `deal_buyer_profile_template`
-  WHERE `status` = 1
-    AND `is_delete` = 0
-  ORDER BY `sort`, `id`
-  LIMIT 1
-);
+
 
 INSERT INTO `deal_agent_runtime_profile`
-(`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`operation_profile_id`,`runtime_config_json`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
+(`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`runtime_config_json`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
 VALUES
-('vendor_technical_runtime','乙方技术顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"technical","roleFocus":["技术可行性","ERP接口","系统边界","数据安全"],"decisionRole":false}',1,1,11,NOW(),NOW(),0),
-('vendor_delivery_runtime','乙方交付顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"delivery","roleFocus":["交付周期","里程碑","资源投入","验收路径"],"decisionRole":false}',1,1,12,NOW(),NOW(),0),
-('vendor_finance_runtime','乙方财务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"finance","roleFocus":["报价底线","毛利风险","现金流","付款条件"],"decisionRole":false}',1,1,13,NOW(),NOW(),0),
-('vendor_legal_runtime','乙方法务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"legal","roleFocus":["合同红线","验收条款","责任上限","知识产权"],"decisionRole":false}',1,1,14,NOW(),NOW(),0),
-('vendor_sales_runtime','乙方销售顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"sales","roleFocus":["客户关系","成交概率","让步交换","沟通话术"],"decisionRole":false}',1,1,15,NOW(),NOW(),0),
-('vendor_executive_runtime','乙方总经理决策运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,1,'{"stream":true,"jsonMode":true,"advisorType":"executive","roleFocus":["利润","战略客户","交付风险","现金流","最终接单决策"],"decisionRole":true}',1,1,16,NOW(),NOW(),0),
-('buyer_executive_runtime','甲方总经理决策运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,2,'{"stream":true,"pressureTypes":["decision","budget","approval","risk"],"buyerRole":"executive","roleFocus":["预算拍板","风险取舍","内部审批","最终供应商选择"],"decisionRole":true}',1,1,21,NOW(),NOW(),0),
-('buyer_technical_runtime','甲方技术评审运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,2,'{"stream":true,"pressureTypes":["scope","schedule","acceptance","technical_risk"],"buyerRole":"technical","roleFocus":["接口风险","技术方案","验收标准","上线可行性"],"decisionRole":false}',1,1,22,NOW(),NOW(),0)
+('vendor_technical_runtime','乙方技术顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"technical","roleFocus":["技术可行性","ERP接口","系统边界","数据安全"],"decisionRole":false}',1,1,11,NOW(),NOW(),0),
+('vendor_delivery_runtime','乙方交付顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"delivery","roleFocus":["交付周期","里程碑","资源投入","验收路径"],"decisionRole":false}',1,1,12,NOW(),NOW(),0),
+('vendor_finance_runtime','乙方财务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"finance","roleFocus":["报价底线","毛利风险","现金流","付款条件"],"decisionRole":false}',1,1,13,NOW(),NOW(),0),
+('vendor_legal_runtime','乙方法务顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"legal","roleFocus":["合同红线","验收条款","责任上限","知识产权"],"decisionRole":false}',1,1,14,NOW(),NOW(),0),
+('vendor_sales_runtime','乙方销售顾问运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"sales","roleFocus":["客户关系","成交概率","让步交换","沟通话术"],"decisionRole":false}',1,1,15,NOW(),NOW(),0),
+('vendor_executive_runtime','乙方总经理决策运行配置','vendor',@vendor_model_param_id,@vendor_prompt_id,@vendor_schema_id,@vendor_dag_id,@rag_profile_id,@vendor_mcp_policy_id,'{"stream":true,"jsonMode":true,"advisorType":"executive","roleFocus":["利润","战略客户","交付风险","现金流","最终接单决策"],"decisionRole":true}',1,1,16,NOW(),NOW(),0),
+('buyer_executive_runtime','甲方总经理决策运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,'{"stream":true,"pressureTypes":["decision","budget","approval","risk"],"buyerRole":"executive","roleFocus":["预算拍板","风险取舍","内部审批","最终供应商选择"],"decisionRole":true}',1,1,21,NOW(),NOW(),0),
+('buyer_technical_runtime','甲方技术评审运行配置','buyer',@buyer_model_param_id,@buyer_prompt_id,@buyer_schema_id,@buyer_dag_id,@rag_profile_id,@buyer_mcp_policy_id,'{"stream":true,"pressureTypes":["scope","schedule","acceptance","technical_risk"],"buyerRole":"technical","roleFocus":["接口风险","技术方案","验收标准","上线可行性"],"decisionRole":false}',1,1,22,NOW(),NOW(),0)
 ON DUPLICATE KEY UPDATE
   `profile_name` = VALUES(`profile_name`),
   `agent_camp` = VALUES(`agent_camp`),
@@ -2065,7 +1795,6 @@ ON DUPLICATE KEY UPDATE
   `skill_dag_id` = VALUES(`skill_dag_id`),
   `rag_profile_id` = VALUES(`rag_profile_id`),
   `mcp_policy_id` = VALUES(`mcp_policy_id`),
-  `operation_profile_id` = VALUES(`operation_profile_id`),
   `runtime_config_json` = VALUES(`runtime_config_json`),
   `enabled` = VALUES(`enabled`),
   `status` = VALUES(`status`),
@@ -2108,7 +1837,7 @@ INSERT INTO `deal_buyer_opponent_agent`
 (`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
 SELECT
   '甲方总经理决策 Agent',
-  @buyer_profile_template_id,
+  NULL,
   '["decision","budget","approval","risk"]',
   @buyer_prompt_id,
   @buyer_model_param_id,
@@ -2132,7 +1861,7 @@ INSERT INTO `deal_buyer_opponent_agent`
 (`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
 SELECT
   '甲方技术评审 Agent',
-  @buyer_profile_template_id,
+  NULL,
   '["scope","schedule","acceptance","technical_risk"]',
   @buyer_prompt_id,
   @buyer_model_param_id,
@@ -2153,7 +1882,7 @@ WHERE NOT EXISTS (
 );
 
 UPDATE `deal_buyer_opponent_agent`
-SET `buyer_profile_template_id` = @buyer_profile_template_id,
+SET `buyer_profile_template_id` = NULL,
     `pressure_types_json` = '["decision","budget","approval","risk"]',
     `prompt_template_id` = @buyer_prompt_id,
     `model_param_id` = @buyer_model_param_id,
@@ -2168,7 +1897,7 @@ WHERE `agent_name` = '甲方总经理决策 Agent'
   AND `is_delete` = 0;
 
 UPDATE `deal_buyer_opponent_agent`
-SET `buyer_profile_template_id` = @buyer_profile_template_id,
+SET `buyer_profile_template_id` = NULL,
     `pressure_types_json` = '["scope","schedule","acceptance","technical_risk"]',
     `prompt_template_id` = @buyer_prompt_id,
     `model_param_id` = @buyer_model_param_id,
@@ -2215,7 +1944,7 @@ VALUES
 INSERT INTO `deal_buyer_pressure_test`
 (`id`,`project_id`,`buyer_profile_template_id`,`pressure_types_json`,`pressure_result_json`,`risk_level`,`test_status`,`sort`)
 VALUES
-(1,1,1,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',
+(1,1,NULL,'["price","schedule","scope","acceptance","payment","quotation_challenge"]',
 '[{"pressureType":"price","buyerAction":"要求总价压到95万以内","riskHint":"低于报价底线"},{"pressureType":"schedule","buyerAction":"要求60天全范围上线","riskHint":"交付风险高"},{"pressureType":"scope","buyerAction":"要求免费增加移动端审批","riskHint":"范围蔓延"},{"pressureType":"payment","buyerAction":"尾款50%验收后120天","riskHint":"现金流风险高"}]',
 'high','mocked',1);
 

@@ -4,7 +4,7 @@
 from typing import Any
 
 import httpx
-from sqlalchemy import false, select
+from sqlalchemy import false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.deal.agent_config import models as agent_models
@@ -124,13 +124,36 @@ class McpToolService:
                 select(data_models.DealHistoryProject)
                 .where(
                     data_models.DealHistoryProject.is_delete == false(),
-                    data_models.DealHistoryProject.project_name.like(f"%{keyword}%") if keyword else True,
+                    or_(
+                        data_models.DealHistoryProject.project_name.like(f"%{keyword}%"),
+                        data_models.DealHistoryProject.buyer_name.like(f"%{keyword}%"),
+                        data_models.DealHistoryProject.tender_title.like(f"%{keyword}%"),
+                        data_models.DealHistoryProject.winning_vendor.like(f"%{keyword}%"),
+                        data_models.DealHistoryProject.review_summary.like(f"%{keyword}%"),
+                    )
+                    if keyword
+                    else True,
                 )
                 .order_by(data_models.DealHistoryProject.id.desc())
                 .limit(5)
             )
         ).all()
-        return {"items": [{"id": row.id, "project_name": row.project_name, "result": row.result, "review_summary": row.review_summary} for row in rows]}
+        return {
+            "items": [
+                {
+                    "id": row.id,
+                    "buyer_name": row.buyer_name,
+                    "project_name": row.project_name,
+                    "tender_title": row.tender_title,
+                    "procurement_method": row.procurement_method,
+                    "winning_vendor": row.winning_vendor,
+                    "winning_amount": float(row.winning_amount) if row.winning_amount is not None else None,
+                    "result": row.result,
+                    "review_summary": row.review_summary,
+                }
+                for row in rows
+            ]
+        }
 
     async def _cost_pricing_calc(self, arguments: dict[str, Any], run_context: dict[str, Any]) -> dict[str, Any]:
         person_days = float(arguments.get("person_days") or 120)

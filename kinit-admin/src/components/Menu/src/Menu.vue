@@ -129,22 +129,26 @@ export default defineComponent({
   color: #fff !important;
   background: linear-gradient(
     105deg,
-    rgba(139, 92, 246, 0.38) 0%,
-    rgba(99, 71, 198, 0.32) 35%,
-    rgba(46, 42, 72, 0.88) 100%
+    rgba(var(--dw-electric-purple-rgb), 0.4) 0%,
+    rgba(var(--dw-neon-purple-rgb), 0.34) 35%,
+    rgba(18, 10, 52, 0.9) 100%
   ) !important;
-  border: 1px solid rgba(167, 139, 250, 0.45) !important;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.45) !important;
   border-radius: @radius !important;
   box-shadow:
     0 6px 18px rgba(12, 6, 32, 0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 0 12px rgba(139, 92, 246, 0.12);
+    inset 0 0 12px rgba(var(--dw-electric-purple-rgb), 0.14);
   backdrop-filter: blur(8px) saturate(1.1);
 
-  .@{elNamespace}-icon,
+  .@{elNamespace}-icon:not(.@{elNamespace}-sub-menu__icon-arrow),
   .@{namespace}-icon,
   .dw-menu-icon {
     position: relative;
+    z-index: 1;
+  }
+
+  .@{elNamespace}-sub-menu__icon-arrow {
     z-index: 1;
   }
 
@@ -197,7 +201,7 @@ export default defineComponent({
 
       &:hover {
         color: var(--left-menu-text-active-color) !important;
-        background: rgba(139, 92, 246, 0.14) !important;
+        background: rgba(var(--dw-electric-purple-rgb), 0.16) !important;
       }
     }
 
@@ -213,9 +217,9 @@ export default defineComponent({
       &:hover {
         background: linear-gradient(
           105deg,
-          rgba(139, 92, 246, 0.46) 0%,
-          rgba(99, 71, 198, 0.38) 35%,
-          rgba(46, 42, 72, 0.92) 100%
+          rgba(var(--dw-electric-purple-rgb), 0.48) 0%,
+          rgba(var(--dw-neon-purple-rgb), 0.4) 35%,
+          rgba(18, 10, 52, 0.94) 100%
         ) !important;
         box-shadow:
           0 8px 20px rgba(12, 6, 32, 0.28),
@@ -274,13 +278,13 @@ export default defineComponent({
         line-height: 36px !important;
         margin: 0 4px;
         padding: 0 16px !important;
-        border-radius: var(--dw-radius-pill) !important;
+        border-radius: var(--dw-radius-md) !important;
         border-bottom: none !important;
         color: var(--dw-text-sub) !important;
 
         &:hover {
           color: var(--dw-text-main) !important;
-          background: rgba(139, 92, 246, 0.14) !important;
+          background: rgba(var(--dw-electric-purple-rgb), 0.16) !important;
         }
       }
 
@@ -288,7 +292,7 @@ export default defineComponent({
       & > .@{elNamespace}-menu-item.is-active {
         .@{elNamespace}-sub-menu__title,
         &.@{elNamespace}-menu-item {
-          .menu-active-vertex(var(--dw-radius-pill));
+          .menu-active-vertex(var(--dw-radius-md));
         }
       }
 
@@ -322,11 +326,11 @@ export default defineComponent({
   color: #fff !important;
   background: linear-gradient(
     105deg,
-    rgba(139, 92, 246, 0.38) 0%,
-    rgba(99, 71, 198, 0.32) 35%,
-    rgba(46, 42, 72, 0.88) 100%
+    rgba(var(--dw-electric-purple-rgb), 0.4) 0%,
+    rgba(var(--dw-neon-purple-rgb), 0.34) 35%,
+    rgba(18, 10, 52, 0.9) 100%
   ) !important;
-  border: 1px solid rgba(167, 139, 250, 0.45) !important;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.45) !important;
   box-shadow:
     0 6px 18px rgba(12, 6, 32, 0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
@@ -335,8 +339,8 @@ export default defineComponent({
 
 .@{prefix-cls}--vertical,
 .@{prefix-cls}--horizontal {
-  background: rgba(46, 42, 72, 0.92) !important;
-  border: 1px solid rgba(139, 92, 246, 0.22) !important;
+  background: rgba(18, 10, 52, 0.94) !important;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.26) !important;
   box-shadow: var(--dw-shadow-deep);
   backdrop-filter: blur(18px) saturate(1.15);
 
@@ -348,7 +352,7 @@ export default defineComponent({
 
     &:hover {
       color: var(--left-menu-text-active-color) !important;
-      background: rgba(139, 92, 246, 0.14) !important;
+      background: rgba(var(--dw-electric-purple-rgb), 0.16) !important;
     }
   }
 
@@ -362,9 +366,9 @@ export default defineComponent({
     &:hover {
       background: linear-gradient(
         105deg,
-        rgba(139, 92, 246, 0.46) 0%,
-        rgba(99, 71, 198, 0.38) 35%,
-        rgba(46, 42, 72, 0.92) 100%
+        rgba(var(--dw-electric-purple-rgb), 0.48) 0%,
+        rgba(var(--dw-neon-purple-rgb), 0.4) 35%,
+        rgba(18, 10, 52, 0.94) 100%
       ) !important;
     }
   }

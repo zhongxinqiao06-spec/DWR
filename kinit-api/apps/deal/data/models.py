@@ -11,15 +11,40 @@ from sqlalchemy.orm import Mapped, mapped_column
 from apps.deal.common.mixins import DealStatusMixin
 
 
+class DealRequirement(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_requirement"
+    __table_args__ = {"comment": "Deal requirement workspace"}
+
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    requirement_code: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    requirement_title: Mapped[str] = mapped_column(String(200), index=True)
+    buyer_name: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    business_scenario: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    budget_range: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    priority: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    requirement_status: Mapped[str] = mapped_column(String(40), default="draft", index=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scope_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    pain_points_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    stakeholders_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    tags_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+
 class DealProjectMaterial(DealStatusMixin, BaseModel):
     __tablename__ = "deal_project_material"
     __table_args__ = {"comment": "Deal project material library"}
 
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    requirement_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    material_category: Mapped[str] = mapped_column(String(40), default="requirement_file", index=True)
     material_type: Mapped[str] = mapped_column(String(40), index=True)
     title: Mapped[str] = mapped_column(String(200), index=True)
     source_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    communication_channel: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    participants_json: Mapped[list | dict | None] = mapped_column(JSON, nullable=True)
+    evidence_json: Mapped[list | dict | None] = mapped_column(JSON, nullable=True)
     bucket: Mapped[str | None] = mapped_column(String(80), nullable=True)
     object_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
     file_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -63,9 +88,14 @@ class DealCrawlerMiningTask(DealStatusMixin, BaseModel):
     __tablename__ = "deal_crawler_mining_task"
     __table_args__ = {"comment": "Deal crawler mining task"}
 
-    source_id: Mapped[int] = mapped_column(Integer, index=True)
+    source_id: Mapped[int] = mapped_column(Integer, default=0, index=True)
     task_name: Mapped[str] = mapped_column(String(160), index=True)
     keywords_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    buyer_keyword: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    search_scope: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    provider: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    crawl_depth: Mapped[int] = mapped_column(Integer, default=1)
+    use_model_extract: Mapped[int] = mapped_column(Integer, default=0)
     schedule_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     task_status: Mapped[str] = mapped_column(String(40), default="draft", index=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -78,13 +108,36 @@ class DealCrawlerResult(DealStatusMixin, BaseModel):
     __table_args__ = {"comment": "Deal crawler result"}
 
     task_id: Mapped[int] = mapped_column(Integer, index=True)
+    buyer_keyword: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    source_category: Mapped[str | None] = mapped_column(String(80), nullable=True)
     title: Mapped[str] = mapped_column(String(240), index=True)
     url: Mapped[str] = mapped_column(String(500))
     publish_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     content_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extracted_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    confidence_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    ingest_status: Mapped[str] = mapped_column(String(40), default="collected")
     raw_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
     matched_tags_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+
+class DealBuyerIntelRecord(DealStatusMixin, BaseModel):
+    __tablename__ = "deal_buyer_intel_record"
+    __table_args__ = {"comment": "Deal buyer public intelligence record"}
+
+    task_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    buyer_keyword: Mapped[str] = mapped_column(String(160), index=True)
+    company_name: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    info_type: Mapped[str] = mapped_column(String(80), default="search_result", index=True)
+    title: Mapped[str] = mapped_column(String(240), index=True)
+    source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    publish_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extracted_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    confidence_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    evidence_json: Mapped[list | dict | None] = mapped_column(JSON, nullable=True)
 
 
 class DealCrawlerLog(DealStatusMixin, BaseModel):
@@ -103,16 +156,28 @@ class DealHistoryProject(DealStatusMixin, BaseModel):
     __tablename__ = "deal_history_project"
     __table_args__ = {"comment": "Deal history project"}
 
+    buyer_name: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
     project_name: Mapped[str] = mapped_column(String(160), index=True)
+    tender_title: Mapped[str | None] = mapped_column(String(240), nullable=True, index=True)
     customer_industry: Mapped[str | None] = mapped_column(String(80), nullable=True)
     customer_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    procurement_method: Mapped[str | None] = mapped_column(String(80), nullable=True)
     project_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     quoted_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     final_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    winning_vendor: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    winning_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    publish_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     gross_margin: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
     delivery_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     result: Mapped[str | None] = mapped_column(String(40), nullable=True)
     risk_tags_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    scoring_criteria_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    key_requirements_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    competitors_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    evidence_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
     review_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 

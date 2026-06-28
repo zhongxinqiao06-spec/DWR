@@ -820,7 +820,7 @@ onMounted(loadWorkbenchData)
   --muted: rgba(255, 255, 255, 0.48);
   --accent: #a855f7;
   --accent-light: #d8b4fe;
-  --accent-vivid: #7c3aed;
+  --accent-vivid: var(--dw-neon-purple);
   --accent-dim: rgba(168, 85, 247, 0.18);
   --gold: #f5c518;
   --gold-bright: #fde047;
@@ -830,7 +830,7 @@ onMounted(loadWorkbenchData)
   --cyan-dim: rgba(34, 211, 238, 0.2);
   --orange: #fb923c;
   --green: #4ade80;
-  --pink: #f472b6;
+  --pink: var(--dw-laser-pink);
   --purple: #c084fc;
   --purple-soft: rgba(192, 132, 252, 0.14);
   --vendor: #c084fc;
@@ -967,7 +967,7 @@ onMounted(loadWorkbenchData)
   display: inline-flex;
   align-items: center;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--dw-radius-sm);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -1002,7 +1002,7 @@ onMounted(loadWorkbenchData)
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  border-radius: 999px;
+  border-radius: var(--dw-radius-md);
   cursor: pointer;
   overflow: hidden;
   transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
@@ -1120,7 +1120,7 @@ button:disabled {
   position: relative;
   min-height: 0;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--dw-frame-radius);
   border: 1px solid var(--neon-border);
   background: var(--glass);
   backdrop-filter: blur(14px) saturate(1.25);
@@ -1378,13 +1378,13 @@ button:disabled {
 .weight-track {
   height: 6px;
   margin-top: 8px;
-  border-radius: 999px;
+  border-radius: var(--dw-radius-sm);
   background: rgba(255, 255, 255, 0.06);
   overflow: hidden;
   span {
     display: block;
     height: 100%;
-    border-radius: 999px;
+    border-radius: var(--dw-radius-sm);
     transition: width 0.5s ease;
   }
 }
@@ -1414,7 +1414,7 @@ button:disabled {
 .scene {
   flex: 1;
   padding: 8px 10px;
-  border-radius: 999px;
+  border-radius: var(--dw-radius-md);
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--muted);
@@ -1522,7 +1522,7 @@ button:disabled {
     content: '';
     position: absolute;
     inset: -4px -2px;
-    border-radius: 16px;
+    border-radius: var(--dw-frame-radius);
     border: 1px solid var(--neon-border);
     box-shadow: 0 0 24px var(--neon-glow);
     pointer-events: none;
@@ -1535,8 +1535,8 @@ button:disabled {
   z-index: 2;
   transform: translateX(-50%);
   padding: 4px 14px;
-  border-radius: 999px;
-  background: #1a1025;
+  border-radius: var(--dw-radius-md);
+  background: rgba(var(--dw-star-blue-rgb), 0.76);
   border: 1px solid var(--gold);
   color: var(--gold-bright);
   font-size: 11px;
@@ -1551,7 +1551,7 @@ button:disabled {
 .official-card {
   min-height: 120px;
   padding: 14px 15px;
-  border-radius: 16px;
+  border-radius: var(--dw-frame-radius);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
   backdrop-filter: blur(12px);
@@ -1644,7 +1644,7 @@ button:disabled {
 .tag-mini,
 .meta-pill {
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--dw-radius-sm);
   font-size: 11px;
   font-weight: 600;
   border: 1px solid var(--glass-border);

@@ -1,0 +1,2 @@
+const o={id:"id",children:"children",pid:"pid"},r=i=>Object.assign({},o,i),f=(i,d,e={})=>{e=r(e);const n=[],s=[...i],h=new Set,{children:c}=e;for(;s.length;){const t=s[0];if(h.has(t))n.pop(),s.shift();else if(h.add(t),t[c]&&s.unshift(...t[c]),n.push(t),d(t))return n}return null},a=(i,d,e={})=>{i.forEach(n=>{const s=d(n,e)||n;n.children&&a(n.children,d,s)})};export{a as e,f};
+//# sourceMappingURL=tree-92ujI0-H.js.map

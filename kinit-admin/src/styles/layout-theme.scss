@@ -18,10 +18,10 @@ body:has(.dw-layout) {
     sans-serif;
   background-color: var(--dw-bg-base);
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='18' cy='42' r='0.7' opacity='0.14'/%3E%3Ccircle cx='108' cy='96' r='0.8' opacity='0.16'/%3E%3Ccircle cx='156' cy='188' r='0.7' opacity='0.12'/%3E%3C/g%3E%3Cg fill='%238b5cf6'%3E%3Ccircle cx='62' cy='68' r='0.5' opacity='0.24'/%3E%3Ccircle cx='148' cy='142' r='0.6' opacity='0.26'/%3E%3Ccircle cx='224' cy='212' r='0.5' opacity='0.2'/%3E%3C/g%3E%3C/svg%3E"),
-    radial-gradient(ellipse 72% 52% at 10% 14%, rgba(139, 92, 246, 0.12), transparent 56%),
-    radial-gradient(ellipse 58% 48% at 92% 10%, rgba(56, 189, 248, 0.07), transparent 50%),
-    linear-gradient(165deg, #161922 0%, #1a1e2a 50%, #1d212e 100%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='18' cy='42' r='0.7' opacity='0.16'/%3E%3Ccircle cx='108' cy='96' r='0.8' opacity='0.18'/%3E%3Ccircle cx='156' cy='188' r='0.7' opacity='0.14'/%3E%3C/g%3E%3Cg fill='%23ff4aff'%3E%3Ccircle cx='62' cy='68' r='0.5' opacity='0.28'/%3E%3Ccircle cx='148' cy='142' r='0.6' opacity='0.3'/%3E%3Ccircle cx='224' cy='212' r='0.5' opacity='0.24'/%3E%3C/g%3E%3Cg fill='%2300e5ff'%3E%3Ccircle cx='248' cy='76' r='0.5' opacity='0.22'/%3E%3Ccircle cx='84' cy='236' r='0.5' opacity='0.2'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(ellipse 72% 52% at 10% 14%, rgba(var(--dw-electric-purple-rgb), 0.2), transparent 58%),
+    radial-gradient(ellipse 58% 48% at 92% 10%, rgba(var(--dw-cyber-cyan-rgb), 0.1), transparent 52%),
+    linear-gradient(165deg, var(--dw-space-purple) 0%, #12092f 50%, var(--dw-star-blue) 100%);
   background-size:
     320px 320px,
     100% 100%,
@@ -51,8 +51,8 @@ body:has(.dw-layout) {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 90% 55% at 50% -10%, rgba(139, 92, 246, 0.14), transparent 60%),
-    radial-gradient(circle at 90% 24%, rgba(56, 189, 248, 0.06), transparent 16%);
+    radial-gradient(ellipse 90% 55% at 50% -10%, rgba(var(--dw-electric-purple-rgb), 0.2), transparent 62%),
+    radial-gradient(circle at 90% 24%, rgba(var(--dw-cyber-cyan-rgb), 0.1), transparent 18%);
 }
 
 .dw-layout-shell {
@@ -69,8 +69,8 @@ body:has(.dw-layout) {
   padding: 12px 0;
   box-sizing: border-box;
   background:
-    linear-gradient(180deg, rgba(139, 92, 246, 0.14) 0%, rgba(56, 189, 248, 0.05) 34%, transparent 62%),
-    linear-gradient(180deg, rgba(56, 52, 84, 0.82) 0%, rgba(38, 34, 62, 0.9) 100%);
+    linear-gradient(180deg, rgba(var(--dw-electric-purple-rgb), 0.2) 0%, rgba(var(--dw-cyber-cyan-rgb), 0.08) 34%, transparent 62%),
+    linear-gradient(180deg, rgba(28, 15, 68, 0.88) 0%, rgba(12, 7, 37, 0.92) 100%);
   border-right: 1px solid var(--dw-sidebar-border);
   box-shadow:
     8px 0 28px rgba(12, 6, 32, 0.28),
@@ -86,7 +86,7 @@ body:has(.dw-layout) {
   box-sizing: border-box;
   overflow: hidden;
   background: rgba(52, 48, 78, 0.72);
-  border: 1px solid rgba(139, 92, 246, 0.18);
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.24);
   backdrop-filter: blur(12px) saturate(1.12);
   box-shadow:
     var(--dw-frame-rim-inset),
@@ -103,7 +103,7 @@ body:has(.dw-layout) {
 
     img {
       border-radius: var(--dw-radius-sm);
-      box-shadow: 0 0 10px rgba(139, 92, 246, 0.22);
+      box-shadow: 0 0 10px rgba(var(--dw-electric-purple-rgb), 0.26);
     }
 
     .ml-10px {
@@ -121,8 +121,8 @@ body:has(.dw-layout) {
   align-items: center;
   justify-content: space-between;
   background:
-    linear-gradient(90deg, rgba(139, 92, 246, 0.12) 0%, rgba(56, 189, 248, 0.06) 42%, transparent 72%),
-    linear-gradient(180deg, rgba(56, 52, 84, 0.84) 0%, rgba(46, 42, 72, 0.92) 100%);
+    linear-gradient(90deg, rgba(var(--dw-electric-purple-rgb), 0.18) 0%, rgba(var(--dw-cyber-cyan-rgb), 0.08) 42%, transparent 72%),
+    linear-gradient(180deg, rgba(28, 15, 68, 0.88) 0%, rgba(18, 10, 52, 0.94) 100%);
   border-bottom: 1px solid var(--dw-header-border);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04);
   backdrop-filter: blur(20px) saturate(1.18);
@@ -135,7 +135,7 @@ body:has(.dw-layout) {
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(circle at 18% 12%, rgba(139, 92, 246, 0.08), transparent 42%),
+    radial-gradient(circle at 18% 12%, rgba(var(--dw-electric-purple-rgb), 0.12), transparent 42%),
     var(--dw-main-bg);
 }
 
@@ -178,8 +178,8 @@ body:has(.dw-layout) {
         rgba(200, 210, 230, 0.06) 0%,
         transparent 32%
       ),
-      radial-gradient(circle at 8% 0%, rgba(139, 92, 246, 0.08), transparent 38%),
-      radial-gradient(circle at 92% 100%, rgba(56, 189, 248, 0.05), transparent 34%);
+      radial-gradient(circle at 8% 0%, rgba(var(--dw-electric-purple-rgb), 0.1), transparent 38%),
+      radial-gradient(circle at 92% 100%, rgba(var(--dw-cyber-cyan-rgb), 0.08), transparent 34%);
   }
 
   &::after {
@@ -193,18 +193,18 @@ body:has(.dw-layout) {
     pointer-events: none;
     background: linear-gradient(
       90deg,
-      rgba(139, 92, 246, 0.4) 0%,
-      rgba(56, 189, 248, 0.24) 45%,
+      rgba(var(--dw-laser-pink-rgb), 0.48) 0%,
+      rgba(var(--dw-cyber-cyan-rgb), 0.28) 45%,
       transparent 85%
     );
     opacity: 0.6;
   }
 
   &:hover {
-    border-color: rgba(139, 92, 246, 0.3);
+    border-color: rgba(var(--dw-laser-pink-rgb), 0.34);
     box-shadow:
       0 20px 52px rgba(4, 6, 12, 0.5),
-      0 0 0 1px rgba(139, 92, 246, 0.14),
+      0 0 0 1px rgba(var(--dw-laser-pink-rgb), 0.16),
       inset 0 1px 0 rgba(200, 210, 230, 0.1);
   }
 }
@@ -241,7 +241,7 @@ body:has(.dw-layout) {
   }
 
   &:hover {
-    border-color: rgba(139, 92, 246, 0.3);
+    border-color: rgba(var(--dw-laser-pink-rgb), 0.34);
     box-shadow: var(--dw-card-shadow-hover);
     transform: translateY(-1px);
   }
@@ -285,5 +285,5 @@ body:has(.dw-layout) {
 
 .dw-main-body::-webkit-scrollbar-thumb:hover,
 .dw-sidebar::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.55);
+  background: rgba(var(--dw-laser-pink-rgb), 0.55);
 }

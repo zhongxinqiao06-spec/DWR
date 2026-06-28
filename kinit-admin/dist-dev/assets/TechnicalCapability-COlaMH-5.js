@@ -1,2 +1,0 @@
-import e from"./DealCrudPage-CQSN1y5W.js";import{l as a,m as t,S as i}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const h=a({name:"DealTechnicalCapability",__name:"TechnicalCapability",setup(r){return(o,p)=>(t(),i(e,{resource:"technical-capabilities"}))}});export{h as default};
-//# sourceMappingURL=TechnicalCapability-COlaMH-5.js.map

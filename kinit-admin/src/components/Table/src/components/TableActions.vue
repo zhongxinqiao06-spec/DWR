@@ -249,7 +249,10 @@ export default defineComponent({
                 default: () => {
                   return (
                     <div>
-                      <div style="border-bottom: 1px solid #d4d7de" class="flex justify-between">
+                      <div
+                        style="border-bottom: 1px solid var(--el-border-color-light)"
+                        class="flex justify-between"
+                      >
                         <div>
                           <ElCheckbox
                             v-model={checkAll.value}
@@ -291,7 +294,11 @@ export default defineComponent({
                                 </div>
                                 <div class="mt-7px mr-9px">
                                   <span
-                                    class={element.fixed === 'left' ? 'color-[#409eff]' : ''}
+                                    class={
+                                      element.fixed === 'left'
+                                        ? 'color-[var(--el-color-primary)]'
+                                        : ''
+                                    }
                                     onClick={() => {
                                       element.fixed = element.fixed === 'left' ? undefined : 'left'
                                     }}
@@ -300,7 +307,11 @@ export default defineComponent({
                                   </span>
                                   <ElDivider direction="vertical" />
                                   <span
-                                    class={element.fixed === 'right' ? 'color-[#409eff]' : ''}
+                                    class={
+                                      element.fixed === 'right'
+                                        ? 'color-[var(--el-color-primary)]'
+                                        : ''
+                                    }
                                     onClick={() => {
                                       element.fixed =
                                         element.fixed === 'right' ? undefined : 'right'

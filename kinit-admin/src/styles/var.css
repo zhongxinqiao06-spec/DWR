@@ -1,5 +1,5 @@
 :root {
-  --login-bg-color: #0a0b14;
+  --login-bg-color: var(--dw-space-purple, #0b0621);
 
   /* left menu start */
   --left-menu-max-width: 260px;
@@ -8,29 +8,29 @@
 
   --left-menu-bg-color: transparent;
 
-  --left-menu-bg-light-color: rgba(52, 48, 78, 0.82);
+  --left-menu-bg-light-color: rgba(var(--dw-star-blue-rgb, 21, 16, 51), 0.78);
 
-  --left-menu-bg-active-color: #8b5cf6;
+  --left-menu-bg-active-color: var(--dw-neon-purple, #7c14e0);
 
-  --left-menu-text-color: #c8c2dc;
+  --left-menu-text-color: var(--dw-text-sub, #d7c9ff);
 
-  --left-menu-text-active-color: #f5f7ff;
+  --left-menu-text-active-color: var(--dw-aurora-white, #f5f7ff);
 
-  --left-menu-collapse-bg-active-color: #8b5cf6;
+  --left-menu-collapse-bg-active-color: var(--dw-electric-purple, #b253ff);
   /* left menu end */
 
   /* logo start */
   --logo-height: 50px;
 
-  --logo-title-text-color: #f5f7ff;
+  --logo-title-text-color: var(--dw-aurora-white, #f5f7ff);
   /* logo end */
 
   /* header start */
   --top-header-bg-color: transparent;
 
-  --top-header-text-color: #f5f7ff;
+  --top-header-text-color: var(--dw-aurora-white, #f5f7ff);
 
-  --top-header-hover-color: rgba(139, 92, 246, 0.16);
+  --top-header-hover-color: rgba(var(--dw-electric-purple-rgb, 178, 83, 255), 0.16);
 
   --top-tool-height: var(--logo-height);
 
@@ -51,7 +51,7 @@
 
   --app-content-bg-color: transparent;
 
-  --app-content-bg-color-new: #ffffff;
+  --app-content-bg-color-new: rgba(var(--dw-star-blue-rgb, 21, 16, 51), 0.72);
 
   --app-footer-height: 50px;
 

@@ -167,9 +167,14 @@ function handleShowForm(show = false) {
   &__minute {
     display: flex;
     font-weight: 700;
-    color: #bababa;
-    background-color: #141313;
-    border-radius: 30px;
+    color: var(--dw-text-main);
+    background: rgba(var(--dw-star-blue-rgb), 0.74);
+    border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.28);
+    border-radius: var(--dw-frame-radius);
+    box-shadow:
+      0 0 18px rgba(var(--dw-electric-purple-rgb), 0.22),
+      inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.1);
+    backdrop-filter: var(--dw-glass-blur);
     justify-content: center;
     align-items: center;
 

@@ -122,15 +122,6 @@ SET @buyer_mcp_policy_id := (
   ORDER BY `sort`, `id`
   LIMIT 1
 );
-SET @buyer_profile_template_id := (
-  SELECT `id`
-  FROM `deal_buyer_profile_template`
-  WHERE `status` = 1
-    AND `is_delete` = 0
-  ORDER BY `sort`, `id`
-  LIMIT 1
-);
-
 INSERT INTO `deal_agent_runtime_profile`
 (`profile_code`,`profile_name`,`agent_camp`,`model_param_id`,`prompt_template_id`,`output_schema_id`,`skill_dag_id`,`rag_profile_id`,`mcp_policy_id`,`runtime_config_json`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
 VALUES
@@ -193,7 +184,7 @@ INSERT INTO `deal_buyer_opponent_agent`
 (`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
 SELECT
   '甲方总经理决策 Agent',
-  @buyer_profile_template_id,
+  NULL,
   '["decision","budget","approval","risk"]',
   @buyer_prompt_id,
   @buyer_model_param_id,
@@ -217,7 +208,7 @@ INSERT INTO `deal_buyer_opponent_agent`
 (`agent_name`,`buyer_profile_template_id`,`pressure_types_json`,`prompt_template_id`,`model_param_id`,`output_schema_id`,`runtime_profile_id`,`is_primary`,`enabled`,`status`,`sort`,`create_datetime`,`update_datetime`,`is_delete`)
 SELECT
   '甲方技术评审 Agent',
-  @buyer_profile_template_id,
+  NULL,
   '["scope","schedule","acceptance","technical_risk"]',
   @buyer_prompt_id,
   @buyer_model_param_id,
@@ -238,7 +229,7 @@ WHERE NOT EXISTS (
 );
 
 UPDATE `deal_buyer_opponent_agent`
-SET `buyer_profile_template_id` = @buyer_profile_template_id,
+SET `buyer_profile_template_id` = NULL,
     `pressure_types_json` = '["decision","budget","approval","risk"]',
     `prompt_template_id` = @buyer_prompt_id,
     `model_param_id` = @buyer_model_param_id,
@@ -253,7 +244,7 @@ WHERE `agent_name` = '甲方总经理决策 Agent'
   AND `is_delete` = 0;
 
 UPDATE `deal_buyer_opponent_agent`
-SET `buyer_profile_template_id` = @buyer_profile_template_id,
+SET `buyer_profile_template_id` = NULL,
     `pressure_types_json` = '["scope","schedule","acceptance","technical_risk"]',
     `prompt_template_id` = @buyer_prompt_id,
     `model_param_id` = @buyer_model_param_id,

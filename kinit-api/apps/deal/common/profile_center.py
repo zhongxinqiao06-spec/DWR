@@ -23,11 +23,23 @@ from apps.deal.data import models as data_models
 
 class DealCampProfileService(DealCrudService):
     data_resource_map: dict[str, dict[str, Any]] = {
+        "requirement": {
+            "model": data_models.DealRequirement,
+            "label": "需求卡片",
+            "name_fields": ["requirement_title", "buyer_name"],
+            "summary_fields": ["summary", "business_scenario", "budget_range"],
+        },
         "project_material": {
             "model": data_models.DealProjectMaterial,
-            "label": "项目材料",
-            "name_fields": ["title", "material_type"],
+            "label": "需求材料",
+            "name_fields": ["title", "material_category"],
             "summary_fields": ["summary", "source_url"],
+        },
+        "buyer_intel": {
+            "model": data_models.DealBuyerIntelRecord,
+            "label": "甲方情报",
+            "name_fields": ["title", "company_name"],
+            "summary_fields": ["summary", "source_url", "info_type"],
         },
         "crawler_result": {
             "model": data_models.DealCrawlerResult,

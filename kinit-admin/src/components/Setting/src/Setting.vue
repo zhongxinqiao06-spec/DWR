@@ -179,54 +179,54 @@ const themeChange = () => {
 
       <!-- 系统主题 -->
       <ElDivider>{{ t('setting.systemTheme') }}</ElDivider>
-      <ColorRadioPicker
-        v-model="systemTheme"
-        :schema="[
-          '#409eff',
-          '#009688',
-          '#536dfe',
-          '#ff5c93',
-          '#ee4f12',
-          '#0096c7',
-          '#9c27b0',
-          '#ff9800'
-        ]"
-        @change="setSystemTheme"
-      />
+        <ColorRadioPicker
+          v-model="systemTheme"
+          :schema="[
+            '#7C14E0',
+            '#B253FF',
+            '#FF4AFF',
+            '#00E5FF',
+            '#20F0C6',
+            '#FFC400',
+            '#FF3B6B',
+            '#F5F7FF'
+          ]"
+          @change="setSystemTheme"
+        />
 
       <!-- 头部主题 -->
       <ElDivider>{{ t('setting.headerTheme') }}</ElDivider>
-      <ColorRadioPicker
-        v-model="headerTheme"
-        :schema="[
-          '#fff',
-          '#151515',
-          '#5172dc',
-          '#e74c3c',
-          '#24292e',
-          '#394664',
-          '#009688',
-          '#383f45'
-        ]"
-        @change="setHeaderTheme"
-      />
+        <ColorRadioPicker
+          v-model="headerTheme"
+          :schema="[
+            '#0B0621',
+            '#151033',
+            '#24105B',
+            '#321970',
+            '#4A1C8D',
+            '#102A5C',
+            '#063B4A',
+            '#1B153F'
+          ]"
+          @change="setHeaderTheme"
+        />
 
       <!-- 菜单主题 -->
       <ElDivider>{{ t('setting.menuTheme') }}</ElDivider>
-      <ColorRadioPicker
-        v-model="menuTheme"
-        :schema="[
-          '#fff',
-          '#001529',
-          '#212121',
-          '#273352',
-          '#191b24',
-          '#383f45',
-          '#001628',
-          '#344058'
-        ]"
-        @change="setMenuTheme"
-      />
+        <ColorRadioPicker
+          v-model="menuTheme"
+          :schema="[
+            '#0B0621',
+            '#151033',
+            '#1A0B44',
+            '#24105B',
+            '#2D176D',
+            '#101A4B',
+            '#062B3B',
+            '#180A34'
+          ]"
+          @change="setMenuTheme"
+        />
     </div>
 
     <!-- 界面显示 -->

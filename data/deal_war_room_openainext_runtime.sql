@@ -11,103 +11,6 @@ USE `room_agent`;
 
 START TRANSACTION;
 
-CREATE TABLE IF NOT EXISTS `deal_operation_profile` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
-  `profile_code` VARCHAR(100) NOT NULL COMMENT 'Profile code',
-  `profile_name` VARCHAR(120) NOT NULL COMMENT 'Profile name',
-  `camp` VARCHAR(40) NOT NULL COMMENT 'Agent camp',
-  `scenario` VARCHAR(80) NOT NULL DEFAULT 'general' COMMENT 'Runtime scenario',
-  `description` TEXT DEFAULT NULL COMMENT 'Description',
-  `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT 'Enabled',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
-  `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT 'Soft delete',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_deal_operation_profile_code` (`profile_code`),
-  KEY `idx_deal_operation_profile_camp` (`camp`),
-  KEY `idx_deal_operation_profile_scenario` (`scenario`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent operation profile';
-
-CREATE TABLE IF NOT EXISTS `deal_operation_data_scope` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
-  `profile_id` BIGINT UNSIGNED NOT NULL COMMENT 'Operation profile ID',
-  `source_type` VARCHAR(80) NOT NULL COMMENT 'Source type',
-  `source_id` BIGINT UNSIGNED NOT NULL COMMENT 'Source ID',
-  `purpose` VARCHAR(80) DEFAULT NULL COMMENT 'Purpose',
-  `required` TINYINT NOT NULL DEFAULT 0 COMMENT 'Required',
-  `weight` DECIMAL(6,3) DEFAULT NULL COMMENT 'Weight',
-  `config_json` JSON DEFAULT NULL COMMENT 'Config',
-  `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT 'Enabled',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
-  `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT 'Soft delete',
-  PRIMARY KEY (`id`),
-  KEY `idx_deal_operation_data_scope_profile` (`profile_id`),
-  KEY `idx_deal_operation_data_scope_source` (`source_type`,`source_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent operation data scope';
-
-CREATE TABLE IF NOT EXISTS `deal_operation_config_ref` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Primary key',
-  `profile_id` BIGINT UNSIGNED NOT NULL COMMENT 'Operation profile ID',
-  `resource_key` VARCHAR(100) NOT NULL COMMENT 'Resource key',
-  `resource_id` BIGINT UNSIGNED NOT NULL COMMENT 'Resource ID',
-  `purpose` VARCHAR(80) DEFAULT NULL COMMENT 'Purpose',
-  `weight` DECIMAL(6,3) DEFAULT NULL COMMENT 'Weight',
-  `config_json` JSON DEFAULT NULL COMMENT 'Config',
-  `enabled` TINYINT NOT NULL DEFAULT 1 COMMENT 'Enabled',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT 'Status',
-  `sort` INT NOT NULL DEFAULT 0 COMMENT 'Sort',
-  `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Creator',
-  `modifier_id` BIGINT UNSIGNED DEFAULT NULL COMMENT 'Modifier',
-  `create_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Created at',
-  `update_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Updated at',
-  `delete_datetime` DATETIME DEFAULT NULL COMMENT 'Deleted at',
-  `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT 'Soft delete',
-  PRIMARY KEY (`id`),
-  KEY `idx_deal_operation_config_ref_profile` (`profile_id`),
-  KEY `idx_deal_operation_config_ref_resource` (`resource_key`,`resource_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent operation config refs';
-
-SET @add_operation_profile_column := (
-  SELECT IF(
-    COUNT(*) = 0,
-    'ALTER TABLE `deal_agent_runtime_profile` ADD COLUMN `operation_profile_id` BIGINT UNSIGNED DEFAULT NULL COMMENT ''Operation profile ID'' AFTER `mcp_policy_id`',
-    'SELECT 1'
-  )
-  FROM information_schema.columns
-  WHERE table_schema = DATABASE()
-    AND table_name = 'deal_agent_runtime_profile'
-    AND column_name = 'operation_profile_id'
-);
-PREPARE add_operation_profile_column_stmt FROM @add_operation_profile_column;
-EXECUTE add_operation_profile_column_stmt;
-DEALLOCATE PREPARE add_operation_profile_column_stmt;
-
-SET @add_operation_profile_index := (
-  SELECT IF(
-    COUNT(*) = 0,
-    'ALTER TABLE `deal_agent_runtime_profile` ADD KEY `idx_deal_runtime_profile_operation_profile` (`operation_profile_id`)',
-    'SELECT 1'
-  )
-  FROM information_schema.statistics
-  WHERE table_schema = DATABASE()
-    AND table_name = 'deal_agent_runtime_profile'
-    AND index_name = 'idx_deal_runtime_profile_operation_profile'
-);
-PREPARE add_operation_profile_index_stmt FROM @add_operation_profile_index;
-EXECUTE add_operation_profile_index_stmt;
-DEALLOCATE PREPARE add_operation_profile_index_stmt;
-
 INSERT INTO `deal_model_provider`
 (`id`,`provider_code`,`provider_name`,`provider_type`,`base_url`,`auth_type`,`headers_json`,`enabled`,`health_status`,`sort`,`create_datetime`,`update_datetime`,`delete_datetime`,`is_delete`)
 VALUES
@@ -218,7 +121,7 @@ SET `enabled` = 1,
       '$.adoptConfigContext',
       JSON_EXTRACT('true', '$'),
       '$.configContextPolicy',
-      'prefer_business_config_redlines_first'
+      'prefer_camp_profile_data_scope'
     ),
     `update_datetime` = NOW(),
     `is_delete` = 0

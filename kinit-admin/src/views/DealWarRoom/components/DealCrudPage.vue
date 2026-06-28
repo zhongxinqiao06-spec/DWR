@@ -26,6 +26,9 @@ import { dealSystemApi } from '@/api/deal/system'
 import { dealVendorConfigApi } from '@/api/deal/vendorConfig'
 import { dealWorkbenchApi } from '@/api/deal/workbench'
 import { DealApiModule, DealFieldConfig, getDealPageConfig } from '../config/pageConfigs'
+import DealFileUploadField from './DealFileUploadField.vue'
+import DealJsonFieldEditor from './DealJsonFieldEditor.vue'
+import type { DealJsonEditorKind } from './DealJsonFieldEditor.vue'
 
 defineOptions({
   name: 'DealCrudPage'
@@ -58,13 +61,7 @@ const dialogTitle = ref('')
 const actionType = ref<'add' | 'edit'>('add')
 const formData = reactive<Record<string, any>>({})
 const structuredTypes = ['tag-list', 'key-value-list', 'object-list', 'condition-builder']
-const conditionOperators = [
-  { label: '=', value: '=' },
-  { label: '>', value: '>' },
-  { label: '<', value: '<' },
-  { label: '包含', value: 'contains' },
-  { label: '自定义', value: 'custom' }
-]
+const structuredFieldTypes = ['json', ...structuredTypes]
 
 const normalizeJson = (value: any) => {
   if (value === null || value === undefined || value === '') return ''
@@ -117,7 +114,12 @@ const formatStructuredValue = (value: any) => {
 const displayValue = (row: any, field: DealFieldConfig) => {
   const value = row[field.field]
   if (value === null || value === undefined || value === '') return '-'
-  if (field.type && structuredTypes.includes(field.type)) return formatStructuredValue(value)
+  if (
+    (field.type && structuredTypes.includes(field.type)) ||
+    (field.type === 'json' && field.jsonShape && field.jsonShape !== 'raw-json')
+  ) {
+    return formatStructuredValue(value)
+  }
   if (field.type === 'json') return normalizeJson(value).replace(/\s+/g, ' ').slice(0, 120)
   if (field.type === 'select' && field.options?.length) {
     return field.options.find((item) => item.value === value)?.label || value
@@ -211,6 +213,9 @@ const fromConditionRows = (rows: Array<{ key: string; operator: string; value: a
 const defaultValueFor = (field: DealFieldConfig) => {
   if (field.type === 'number') return undefined
   if (field.type === 'switch') return 1
+  if (field.type === 'json' && field.jsonShape && field.jsonShape !== 'raw-json') {
+    return defaultStructuredValue(field.jsonShape)
+  }
   if (field.type === 'tag-list') return []
   if (field.type === 'key-value-list') return [{ key: '', value: '' }]
   if (field.type === 'object-list') return []
@@ -218,8 +223,27 @@ const defaultValueFor = (field: DealFieldConfig) => {
   return ''
 }
 
+const defaultStructuredValue = (kind: DealJsonEditorKind) => {
+  if (kind === 'tag-list') return []
+  if (kind === 'key-value-list') return [{ key: '', value: '' }]
+  if (kind === 'object-list') return []
+  if (kind === 'condition-builder') return [{ key: '', operator: '=', value: '' }]
+  return ''
+}
+
+const structuredKindFor = (field: DealFieldConfig): DealJsonEditorKind => {
+  if (field.type === 'json') return field.jsonShape || 'raw-json'
+  return field.type as DealJsonEditorKind
+}
+
+const isStructuredField = (field: DealFieldConfig) =>
+  Boolean(field.type && structuredFieldTypes.includes(field.type))
+
 const hydrateFieldValue = (field: DealFieldConfig, value: any) => {
-  if (field.type === 'json') return normalizeJson(value)
+  if (field.type === 'json' && (!field.jsonShape || field.jsonShape === 'raw-json')) {
+    return normalizeJson(value)
+  }
+  if (field.type === 'json') return value ?? defaultValueFor(field)
   if (field.type === 'tag-list') return toList(value)
   if (field.type === 'key-value-list') return toKeyValueRows(value)
   if (field.type === 'object-list') return toObjectRows(value, field)
@@ -228,6 +252,12 @@ const hydrateFieldValue = (field: DealFieldConfig, value: any) => {
 }
 
 const serializeFieldValue = (field: DealFieldConfig, value: any) => {
+  if (field.type === 'json' && field.jsonShape && field.jsonShape !== 'raw-json') {
+    if (field.jsonShape === 'tag-list') return (value || []).filter(Boolean)
+    if (field.jsonShape === 'key-value-list') return fromKeyValueRows(value || [])
+    if (field.jsonShape === 'object-list') return fromObjectRows(value || [], field)
+    if (field.jsonShape === 'condition-builder') return fromConditionRows(value || [])
+  }
   if (field.type === 'tag-list') return (value || []).filter(Boolean)
   if (field.type === 'key-value-list') return fromKeyValueRows(value || [])
   if (field.type === 'object-list') return fromObjectRows(value || [], field)
@@ -269,6 +299,23 @@ const getList = async () => {
 const search = () => {
   currentPage.value = 1
   getList()
+}
+
+const uploadPathFor = () => {
+  const ownerId = formData.requirement_id || formData.project_id || 'shared'
+  return `deal/materials/${ownerId}`
+}
+
+const onUploadSuccess = (
+  field: DealFieldConfig,
+  payload: { url: string; file_size: number; content_type: string }
+) => {
+  formData[field.field] = payload.url
+  if (field.field === 'file_url') {
+    formData.source_type = 'upload'
+    formData.file_size = payload.file_size
+    formData.content_type = payload.content_type
+  }
 }
 
 const addAction = () => {
@@ -313,30 +360,6 @@ const delData = async (row: any) => {
   await api.value.remove(props.resource, [row.id])
   ElMessage.success('删除成功')
   getList()
-}
-
-const addTag = (field: DealFieldConfig) => {
-  formData[field.field] = formData[field.field] || []
-  formData[field.field].push('')
-}
-
-const addKeyValueRow = (field: DealFieldConfig) => {
-  formData[field.field] = formData[field.field] || []
-  formData[field.field].push({ key: '', value: '' })
-}
-
-const addObjectRow = (field: DealFieldConfig) => {
-  formData[field.field] = formData[field.field] || []
-  formData[field.field].push({})
-}
-
-const addConditionRow = (field: DealFieldConfig) => {
-  formData[field.field] = formData[field.field] || []
-  formData[field.field].push({ key: '', operator: '=', value: '' })
-}
-
-const removeStructuredRow = (field: DealFieldConfig, index: number) => {
-  formData[field.field].splice(index, 1)
 }
 
 watch(
@@ -412,7 +435,13 @@ watch(
     </div>
   </ContentWrap>
 
-  <ElDialog v-model="dialogVisible" :title="dialogTitle" width="760px" destroy-on-close>
+  <ElDialog
+    v-model="dialogVisible"
+    :title="dialogTitle"
+    width="1040px"
+    class="deal-wide-dialog"
+    destroy-on-close
+  >
     <ElForm label-position="top">
       <ElFormItem v-for="field in config.formFields" :key="field.field" :label="field.label">
         <ElInputNumber
@@ -442,55 +471,24 @@ watch(
           :active-value="1"
           :inactive-value="0"
         />
-        <div v-else-if="field.type === 'tag-list'" class="structured-list">
-          <div v-for="(_, index) in formData[field.field]" :key="index" class="structured-row">
-            <ElInput v-model="formData[field.field][index]" clearable />
-            <BaseButton type="danger" link @click="removeStructuredRow(field, index)">删除</BaseButton>
-          </div>
-          <BaseButton @click="addTag(field)">添加</BaseButton>
-        </div>
-        <div v-else-if="field.type === 'key-value-list'" class="structured-list">
-          <div v-for="(row, index) in formData[field.field]" :key="index" class="structured-row two-col">
-            <ElInput v-model="row.key" placeholder="名称" clearable />
-            <ElInput v-model="row.value" placeholder="值" clearable />
-            <BaseButton type="danger" link @click="removeStructuredRow(field, index)">删除</BaseButton>
-          </div>
-          <BaseButton @click="addKeyValueRow(field)">添加</BaseButton>
-        </div>
-        <div v-else-if="field.type === 'object-list'" class="structured-list">
-          <div v-for="(row, index) in formData[field.field]" :key="index" class="structured-row object-row">
-            <ElInput
-              v-for="item in objectFieldsFor(field)"
-              :key="item.field"
-              v-model="row[item.field]"
-              :placeholder="item.label"
-              clearable
-            />
-            <BaseButton type="danger" link @click="removeStructuredRow(field, index)">删除</BaseButton>
-          </div>
-          <BaseButton @click="addObjectRow(field)">添加</BaseButton>
-        </div>
-        <div v-else-if="field.type === 'condition-builder'" class="structured-list">
-          <div v-for="(row, index) in formData[field.field]" :key="index" class="structured-row condition-row">
-            <ElInput v-model="row.key" placeholder="字段/条件" clearable />
-            <ElSelect v-model="row.operator" class="operator-select">
-              <ElOption
-                v-for="option in conditionOperators"
-                :key="option.value"
-                :label="option.label"
-                :value="option.value"
-              />
-            </ElSelect>
-            <ElInput v-model="row.value" placeholder="值" clearable />
-            <BaseButton type="danger" link @click="removeStructuredRow(field, index)">删除</BaseButton>
-          </div>
-          <BaseButton @click="addConditionRow(field)">添加</BaseButton>
-        </div>
+        <DealFileUploadField
+          v-else-if="field.type === 'upload'"
+          v-model="formData[field.field]"
+          :path="uploadPathFor()"
+          @uploaded="onUploadSuccess(field, $event)"
+        />
+        <DealJsonFieldEditor
+          v-else-if="isStructuredField(field)"
+          v-model="formData[field.field]"
+          :kind="structuredKindFor(field)"
+          :object-fields="field.objectFields"
+          :raw-rows="field.type === 'json' ? 7 : 4"
+        />
         <ElInput
-          v-else-if="field.type === 'textarea' || field.type === 'json'"
+          v-else-if="field.type === 'textarea'"
           v-model="formData[field.field]"
           type="textarea"
-          :rows="field.type === 'json' ? 6 : 4"
+          :rows="4"
           resize="vertical"
         />
         <ElInput v-else v-model="formData[field.field]" clearable />
@@ -504,6 +502,15 @@ watch(
 </template>
 
 <style scoped lang="less">
+:global(.deal-wide-dialog) {
+  max-width: calc(100vw - 32px);
+}
+
+:global(.deal-wide-dialog .el-dialog__body) {
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+}
+
 .deal-page-header {
   display: flex;
   justify-content: space-between;

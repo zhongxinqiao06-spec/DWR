@@ -13,12 +13,12 @@ DealWarRoom 业务层建立在 kinit 基础能力之上：
 
 ```text
 kinit-api/apps/deal/
-├─ data/             # 项目材料、历史项目、爬虫数据、向量库、清洗规则
-├─ vendor_config/    # 乙方角色、技术能力、交付能力、成本报价、法务红线、销售让步、总经理偏好
-├─ buyer_config/     # 甲方画像、压价、压周期、扩范围、验收施压、付款施压、质疑话术
-├─ agent_config/     # 乙方顾问 Agent、甲方对抗 Agent、裁判复盘 Agent、Prompt、工具、模型、Schema
-├─ workbench/        # 项目导入、乙方初评、甲方压力测试、用户介入、回合、底线、话术、报告
-├─ agent/            # Agent Runtime、工具调用、Trace
+├─ data/             # 项目材料、历史项目、爬虫数据、向量库、清洗规则等事实资产
+├─ vendor_config/    # 乙方画像配置入口：数据范围、整体画像、角色画像
+├─ buyer_config/     # 甲方画像配置入口：数据范围、整体画像、角色画像
+├─ agent_config/     # Agent、Runtime Profile、模型、Prompt、SkillDAG、MCP、RAG、阵营画像绑定
+├─ agent_runtime/    # 模型调度、Skill/MCP/RAG 执行、SSE 事件、画像上下文装配
+├─ workbench/        # 项目导入、对抗会话、用户审批、回合、存档、报告
 └─ views.py          # 路由聚合或分路由导出
 ```
 
@@ -26,20 +26,20 @@ kinit-api/apps/deal/
 
 ```text
 kinit-admin/src/views/DealWarRoom/
-├─ Data/
-├─ VendorConfig/
-├─ BuyerConfig/
-├─ AgentConfig/
-└─ Workbench/
-   ├─ ProjectImport.vue
-   ├─ VendorAssessment.vue
-   ├─ PressureTest.vue
-   ├─ InterventionPanel.vue
-   ├─ RoundRecord.vue
-   ├─ SolutionBaseline.vue
-   ├─ FinalScript.vue
-   └─ DecisionReport.vue
+├─ Data/                                # 数据资产管理
+├─ VendorConfig/OperationSettings.vue   # 乙方画像配置
+├─ BuyerConfig/OperationSettings.vue    # 甲方画像配置
+├─ AgentConfig/                         # 编排中心、模型与密钥、能力编排中心
+└─ Workbench/Workbench.vue              # 单页对抗工作台
 ```
+
+## 画像上下文边界
+
+- 数据管理只提供事实资产，不直接决定 Agent 行为。
+- 甲乙方画像配置是一级叶子菜单，只负责选择哪些数据可被模型、MCP、RAG 使用，并生成可编辑、可发布的整体画像和角色画像。
+- Agent 编排中心只按阵营绑定一套已发布画像；单个 Agent 不再单独选择画像。
+- Runtime 根据 Agent 阵营和角色类型自动匹配角色画像，并把 `camp_profile_id`、`role_profile_id`、`data_scope` 写入事件。
+- 旧的技术能力、报价、红线、让步、压价、周期、验收、付款、质疑话术等规则表不再作为作战配置入口。
 
 ## 状态机
 

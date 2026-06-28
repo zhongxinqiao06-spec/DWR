@@ -1,2 +1,0 @@
-import e from"./DealCrudPage-CQSN1y5W.js";import{l as t,m as r,S as o}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const d=t({name:"DealPromptTemplate",__name:"PromptTemplate",setup(m){return(p,a)=>(r(),o(e,{resource:"prompt-templates"}))}});export{d as default};
-//# sourceMappingURL=PromptTemplate-DN5v6dri.js.map

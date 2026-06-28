@@ -1,2 +1,0 @@
-import r from"./DealCrudPage-CQSN1y5W.js";import{l as o,m as t,S as e}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const d=o({name:"DealHistoryProject",__name:"HistoryProject",setup(m){return(p,a)=>(t(),e(r,{resource:"history-projects"}))}});export{d as default};
-//# sourceMappingURL=HistoryProject-DTU6jCks.js.map

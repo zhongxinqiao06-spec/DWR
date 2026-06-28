@@ -31,7 +31,7 @@
     height: 34px;
     border-radius: 8px;
     border: 1px solid var(--dw-border);
-    background: linear-gradient(145deg, rgba(139, 92, 246, 0.1) 0%, rgba(255, 255, 255, 0.04) 100%);
+    background: linear-gradient(145deg, rgba(var(--dw-electric-purple-rgb), 0.12) 0%, rgba(var(--dw-aurora-white-rgb), 0.04) 100%);
     backdrop-filter: blur(10px) saturate(1.1);
     cursor: pointer;
     transition:
@@ -39,8 +39,8 @@
       background 0.2s ease;
 
     &:hover {
-      border-color: rgba(139, 92, 246, 0.4);
-      background: rgba(139, 92, 246, 0.12);
+      border-color: rgba(var(--dw-laser-pink-rgb), 0.4);
+      background: rgba(var(--dw-electric-purple-rgb), 0.12);
       box-shadow: none;
     }
   }
@@ -58,20 +58,20 @@
     padding: 4px 12px 4px 4px;
     border-radius: 8px;
     border: 1px solid var(--dw-border);
-    background: linear-gradient(145deg, rgba(139, 92, 246, 0.1) 0%, rgba(255, 255, 255, 0.04) 100%);
+    background: linear-gradient(145deg, rgba(var(--dw-electric-purple-rgb), 0.12) 0%, rgba(var(--dw-aurora-white-rgb), 0.04) 100%);
     backdrop-filter: blur(10px) saturate(1.1);
     transition:
       border-color 0.2s ease,
       background 0.2s ease;
 
     &:hover {
-      border-color: rgba(139, 92, 246, 0.4);
-      background: rgba(139, 92, 246, 0.1);
+      border-color: rgba(var(--dw-laser-pink-rgb), 0.4);
+      background: rgba(var(--dw-electric-purple-rgb), 0.12);
       box-shadow: none;
     }
 
     img {
-      border: 2px solid rgba(139, 92, 246, 0.35);
+      border: 2px solid rgba(var(--dw-electric-purple-rgb), 0.38);
       box-shadow: none;
     }
 

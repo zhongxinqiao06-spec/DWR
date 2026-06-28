@@ -1,2 +1,0 @@
-import r from"./DealCrudPage-CQSN1y5W.js";import{l as e,m as a,S as t}from"./vue-chunks-DM5Q6aJS.js";import"./ContentWrap.vue_vue_type_script_setup_true_lang-T86I7OWQ.js";import"./index-Cmd-sEQm.js";import"./element-plus-QfegyB2z.js";import"./agentConfig-CiuJXav1.js";import"./shared-CjmhAjWO.js";import"./workbench-C4hjKAWN.js";const d=e({name:"DealMaterialLibrary",__name:"MaterialLibrary",setup(o){return(m,i)=>(a(),t(r,{resource:"materials"}))}});export{d as default};
-//# sourceMappingURL=MaterialLibrary-DPQWQS4h.js.map

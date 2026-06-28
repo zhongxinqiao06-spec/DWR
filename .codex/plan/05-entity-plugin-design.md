@@ -6,7 +6,7 @@
 - 大字段、文件、解析正文、Agent 原始输出不直接塞业务主表；文件走 MinIO，长文本可走 MongoDB 或独立详情表。
 - 所有表默认保留 kinit 通用审计字段：`id`、`create_datetime`、`update_datetime`、`delete_datetime`、`is_deleted`、`creator_id`、`modifier_id`、`sort`、`status`。
 - JSON 配置字段统一使用 `JSON` 类型或文本 JSON，Schema 由 Pydantic 校验。
-- Agent 逻辑第一阶段只预留接口，运行结果可以返回 `mocked` 状态。
+- Agent Runtime 读取阵营画像、角色画像、SkillDAG、MCP、RAG 和模型配置；mock 只作为无 Key 联调模型。
 - 向量库第一阶段不用 Milvus、pgvector、RedisSearch，先用普通 RedisKV 适配器替代，后续通过接口替换真实向量库。
 
 ## 基础插件与适配器
@@ -85,29 +85,24 @@
 | `deal_data_cleaning_rule` | `DataCleaningRule` | `rule_name`、`rule_type`、`target_type`、`config_json`、`version`、`enabled`、`description` |
 | `deal_field_mapping_rule` | `FieldMappingRule` | `rule_id`、`source_field`、`target_field`、`transform_type`、`default_value`、`required` |
 
-## 乙方作战配置实体
+## 甲乙方画像配置实体
 
-| 菜单 | 表名 | 实体 | 关键字段 |
-| --- | --- | --- | --- |
-| 乙方角色画像 | `deal_vendor_role_profile` | `VendorRoleProfile` | `role_type`、`role_name`、`responsibility`、`kpi_json`、`risk_focus_json`、`speech_style`、`enabled` |
-| 技术能力配置 | `deal_technical_capability` | `TechnicalCapability` | `capability_name`、`tech_stack_json`、`supported_scope_json`、`unsupported_scope_json`、`risk_notes`、`level` |
-| 交付能力配置 | `deal_delivery_capability` | `DeliveryCapability` | `team_type`、`available_people`、`parallel_project_limit`、`standard_cycle_days`、`acceptance_support_json`、`capacity_status` |
-| 成本报价模型 | `deal_cost_pricing_model` | `CostPricingModel` | `model_name`、`cost_items_json`、`person_day_cost`、`risk_factor`、`min_margin_rate`、`quote_formula_json`、`enabled` |
-| 法务红线配置 | `deal_legal_redline` | `LegalRedline` | `redline_name`、`redline_type`、`severity`、`trigger_condition_json`、`exchange_condition_json`、`must_escalate` |
-| 销售让步策略 | `deal_sales_concession_strategy` | `SalesConcessionStrategy` | `strategy_name`、`scenario`、`concession_type`、`max_concession_value`、`required_exchange_json`、`approval_level` |
-| 总经理决策偏好 | `deal_executive_decision_preference` | `ExecutiveDecisionPreference` | `preference_name`、`profit_weight`、`strategic_customer_weight`、`cashflow_weight`、`delivery_risk_weight`、`brand_weight`、`decision_rule_json` |
+画像配置不是业务规则配置，它只定义模型、MCP、RAG 可读取的数据范围，并沉淀整体画像和各角色画像。
 
-## 甲方对抗配置实体
+| 表名 | 实体 | 关键字段 |
+| --- | --- | --- |
+| `deal_camp_profile` | `CampProfile` | `camp`、`profile_code`、`profile_name`、`version`、`status`、`enabled`、`source_digest`、`profile_text`、`profile_json` |
+| `deal_camp_profile_data_scope` | `CampProfileDataScope` | `profile_id`、`source_type`、`source_id`、`purpose`、`required`、`weight`、`config_json`、`enabled` |
+| `deal_role_profile_snapshot` | `RoleProfileSnapshot` | `profile_id`、`camp`、`role_code`、`role_name`、`role_type`、`profile_text`、`profile_json`、`source_refs_json`、`enabled` |
+| `deal_profile_generation_run` | `ProfileGenerationRun` | `profile_id`、`run_code`、`run_status`、`model_param_id`、`input_scope_json`、`output_profile_json`、`error_message` |
+| `deal_agent_orchestration_binding` | `AgentOrchestrationBinding` | `camp`、`camp_profile_id`、`binding_name`、`enabled`、`status` |
 
-| 菜单 | 表名 | 实体 | 关键字段 |
-| --- | --- | --- | --- |
-| 甲方画像模板 | `deal_buyer_profile_template` | `BuyerProfileTemplate` | `template_name`、`customer_type`、`budget_pressure`、`procurement_style`、`decision_chain_json`、`pressure_preferences_json` |
-| 压价策略配置 | `deal_price_pressure_strategy` | `PricePressureStrategy` | `strategy_name`、`target_discount_rate`、`pressure_script`、`objection_points_json`、`vendor_counter_hint` |
-| 压周期策略配置 | `deal_schedule_pressure_strategy` | `SchedulePressureStrategy` | `strategy_name`、`target_days`、`compression_method_json`、`risk_hint`、`counter_condition_json` |
-| 扩范围策略配置 | `deal_scope_expansion_strategy` | `ScopeExpansionStrategy` | `strategy_name`、`scope_items_json`、`hidden_requirement_pattern`、`boundary_conflict_hint`、`counter_condition_json` |
-| 验收施压策略 | `deal_acceptance_pressure_strategy` | `AcceptancePressureStrategy` | `strategy_name`、`acceptance_risk_type`、`pressure_script`、`risk_hint`、`counter_condition_json` |
-| 付款施压策略 | `deal_payment_pressure_strategy` | `PaymentPressureStrategy` | `strategy_name`、`payment_term_type`、`target_days`、`tail_payment_rate`、`cashflow_risk_hint`、`counter_condition_json` |
-| 质疑话术库 | `deal_challenge_script` | `ChallengeScript` | `challenge_type`、`question_text`、`buyer_intent`、`vendor_reply_hint`、`risk_level`、`tags_json` |
+### 运行绑定规则
+
+- 乙方和甲方各自只启用一套整体画像绑定。
+- Runtime Profile 不绑定画像；Agent 编排中心按阵营绑定画像。
+- 单个 Agent 不选择画像，运行时按 `advisor_type` 或甲方角色自动匹配 `deal_role_profile_snapshot`。
+- MCP 工具和 RAG 检索只接收 `deal_camp_profile_data_scope` 授权的数据源。
 
 ## Agent 角色配置实体
 

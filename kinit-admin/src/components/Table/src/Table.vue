@@ -17,12 +17,9 @@ import { set, get } from 'lodash-es'
 import { CSSProperties } from 'vue'
 import { getSlot } from '@/utils/tsxHelper'
 import TableActions from './components/TableActions.vue'
-import { useAppStore } from '@/store/modules/app'
 import { createVideoViewer } from '@/components/VideoPlayer'
 import { Icon } from '@/components/Icon'
 import { BaseButton } from '@/components/Button'
-
-const appStore = useAppStore()
 
 export default defineComponent({
   name: 'Table',
@@ -586,11 +583,6 @@ export default defineComponent({
                 ref={elTableRef}
                 data={unref(getProps).data}
                 {...unref(getBindValue)}
-                header-cell-style={
-                  appStore.getIsDark
-                    ? { color: '#CFD3DC', 'background-color': '#000' }
-                    : { color: '#000', 'background-color': '#f5f7fa' }
-                }
               >
                 {{
                   default: () => renderTableColumn(),

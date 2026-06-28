@@ -98,6 +98,21 @@ pip3 install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
 /opt/env/kinit-pro-310/bin/pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
 ```
 
+### Deal 数据挖掘搜索配置
+
+甲方关键词搜索会优先使用 `DEAL_SEARXNG_BASE_URL` 指向的 SearXNG 实例；未配置时默认使用开源库 `ddgs` 做轻量搜索 fallback。
+
+可选环境变量：
+
+- `DEAL_SEARCH_PROVIDER`：显式指定搜索适配器，可选 `searxng`、`ddgs`、`basic_http`。
+- `DEAL_SEARXNG_BASE_URL`：SearXNG 服务地址，例如 `http://127.0.0.1:8080`。
+- `DEAL_SEARXNG_CATEGORIES`：SearXNG categories 参数。
+- `DEAL_DDGS_REGION`：DDGS 搜索区域，默认 `cn-zh`。
+- `DEAL_DDGS_SAFESEARCH`：DDGS 安全搜索，默认 `moderate`。
+- `DEAL_DDGS_BACKEND`：DDGS 后端，默认 `auto`。
+- `DEAL_DDGS_PROXY`：DDGS 代理地址，不配置则读取 `DDGS_PROXY`。
+- `DEAL_DDGS_TIMEOUT`：DDGS 超时时间，默认 10 秒。
+
 ### 数据初始化
 
 ```shell
