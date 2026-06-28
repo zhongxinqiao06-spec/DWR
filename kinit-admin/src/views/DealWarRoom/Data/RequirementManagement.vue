@@ -16,8 +16,10 @@ import {
   ElTable,
   ElTableColumn,
   ElTabs,
-  ElTag
+  ElTag,
+  ElUpload
 } from 'element-plus'
+import type { UploadRequestOptions } from 'element-plus'
 import { ContentWrap } from '@/components/ContentWrap'
 import { BaseButton } from '@/components/Button'
 import { dealDataApi } from '@/api/deal/data'
@@ -52,6 +54,9 @@ const parseStatusOptions = [
   { label: '失败', value: 'failed' }
 ]
 
+const requirementUploadAccept =
+  '.docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
 const requirements = ref<any[]>([])
 const requirementTotal = ref(0)
 const requirementPage = ref(1)
@@ -73,6 +78,7 @@ const requirementDialogVisible = ref(false)
 const requirementDialogTitle = ref('')
 const requirementAction = ref<'add' | 'edit'>('add')
 const requirementSaveLoading = ref(false)
+const requirementParseLoading = ref(false)
 const requirementForm = reactive<Record<string, any>>({})
 
 const materialDialogVisible = ref(false)
@@ -110,6 +116,55 @@ const parseJsonField = (value: any, fallback: any) => {
     return JSON.parse(value)
   } catch {
     throw new Error('JSON 格式不正确')
+  }
+}
+
+const parsedRequirementKeys = [
+  'requirement_code',
+  'requirement_title',
+  'buyer_name',
+  'business_scenario',
+  'budget_range',
+  'priority',
+  'summary',
+  'scope_json',
+  'pain_points_json',
+  'stakeholders_json',
+  'tags_json'
+]
+
+const mergeParsedRequirementFields = (fields: Record<string, any>) => {
+  parsedRequirementKeys.forEach((key) => {
+    const value = fields?.[key]
+    if (value === undefined || value === null || value === '') return
+    if (Array.isArray(value) && !value.length) return
+    requirementForm[key] = value
+  })
+}
+
+const parseRequirementUpload = async (options: UploadRequestOptions) => {
+  const file = options.file as File
+  const suffix = file.name.split('.').pop()?.toLowerCase()
+  if (!['docx', 'pdf'].includes(suffix || '')) {
+    const error = new Error('请上传 Word(docx) 或 PDF 文件')
+    ElMessage.warning(error.message)
+    options.onError?.(error as any)
+    return
+  }
+
+  requirementParseLoading.value = true
+  try {
+    const data = new FormData()
+    data.append('file', file)
+    const res = await dealDataApi.parseRequirementFile(data)
+    mergeParsedRequirementFields(res.data?.fields || {})
+    options.onSuccess?.(res)
+    ElMessage.success('解析完成，已回填表单')
+  } catch (error) {
+    options.onError?.(error as any)
+    throw error
+  } finally {
+    requirementParseLoading.value = false
   }
 }
 
@@ -194,6 +249,7 @@ const fillRequirementForm = (row?: any) => {
 const openRequirementDialog = (row?: any) => {
   requirementAction.value = row?.id ? 'edit' : 'add'
   requirementDialogTitle.value = row?.id ? '编辑需求' : '新增需求'
+  requirementParseLoading.value = false
   fillRequirementForm(row)
   requirementDialogVisible.value = true
 }
@@ -478,6 +534,20 @@ onMounted(loadRequirements)
   >
     <ElForm label-position="top">
       <div class="form-grid">
+        <ElFormItem label="文件解析" class="span-2">
+          <div class="requirement-parse-upload">
+            <ElUpload
+              :show-file-list="false"
+              :http-request="parseRequirementUpload"
+              :disabled="requirementParseLoading"
+              :accept="requirementUploadAccept"
+            >
+              <BaseButton type="primary" plain :loading="requirementParseLoading">
+                上传 Word/PDF 解析
+              </BaseButton>
+            </ElUpload>
+          </div>
+        </ElFormItem>
         <ElFormItem label="项目/机会ID">
           <ElInputNumber v-model="requirementForm.project_id" controls-position="right" class="full-input" />
         </ElFormItem>
@@ -646,11 +716,6 @@ onMounted(loadRequirements)
   max-width: calc(100vw - 32px);
 }
 
-:global(.deal-wide-dialog .el-dialog__body) {
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-}
-
 .requirement-workbench {
   display: grid;
   grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
@@ -797,6 +862,13 @@ h2 {
 
 .full-input {
   width: 100%;
+}
+
+.requirement-parse-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
 }
 
 @media (max-width: 960px) {

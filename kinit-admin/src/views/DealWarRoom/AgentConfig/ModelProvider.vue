@@ -745,11 +745,11 @@ onMounted(loadData)
   <ElDialog
     v-model="providerDialogVisible"
     :title="providerDialogTitle"
-    width="620px"
+    width="760px"
     destroy-on-close
     class="model-provider-dialog"
   >
-    <ElForm label-position="top">
+    <ElForm label-position="top" class="form-grid">
       <ElFormItem label="供应商编码">
         <ElInput v-model="providerForm.provider_code" clearable placeholder="例如 open-ainext" />
       </ElFormItem>

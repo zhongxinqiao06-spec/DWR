@@ -1332,8 +1332,8 @@ INSERT INTO `deal_route_permission`
 VALUES
 (1,'数据管理','需求管理','/deal/data/requirements','deal:data:requirements:view','P0','views/DealWarRoom/Data/RequirementManagement',1),
 (2,'数据管理','数据挖掘','/deal/data/mining','deal:data:mining:view','P0','views/DealWarRoom/Data/DataMining',2),
-(6,'乙方画像配置','乙方画像配置','/deal/vendor','deal:vendor:profile:view','P0','views/DealWarRoom/VendorConfig/OperationSettings',6),
-(7,'甲方画像配置','甲方画像配置','/deal/buyer','deal:buyer:profile:view','P0','views/DealWarRoom/BuyerConfig/OperationSettings',7),
+(6,'乙方画像','乙方画像','/deal/profile/vendor','deal:vendor:profile:view','P0','views/DealWarRoom/VendorConfig/OperationSettings',6),
+(7,'甲方画像','甲方画像','/deal/profile/buyer','deal:buyer:profile:view','P0','views/DealWarRoom/BuyerConfig/OperationSettings',7),
 (8,'Agent 角色配置','模型与密钥','/deal/agent-config/model-providers','deal:agent-config:model-provider:view','P0','views/DealWarRoom/AgentConfig/ModelProvider',8),
 (9,'Agent 角色配置','能力编排中心','/deal/agent-config/capabilities','deal:agent-config:capability:view','P0','views/DealWarRoom/AgentConfig/CapabilityCenter',9),
 (10,'Agent 角色配置','Agent 编排中心','/deal/agent-config/orchestration','deal:agent-config:orchestration:view','P0','views/DealWarRoom/AgentConfig/AgentOrchestration',10),

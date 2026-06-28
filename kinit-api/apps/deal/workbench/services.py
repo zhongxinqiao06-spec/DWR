@@ -167,11 +167,11 @@ class DealWorkbenchService(DealCrudService):
             {
                 "role": "system",
                 "content": (
-                    "你是乙方谈判话术库生成器。请为乙方多 Agent 运行前生成 3 个可筛选的话术风格候选。"
-                    "候选是风格锚点，不是最终对外回复。必须输出 JSON，格式为 "
+                    "你是乙方谈判策略推荐器。请为乙方多 Agent 运行前生成 3 个可筛选的沟通策略候选。"
+                    "候选是策略锚点和发言口径，不是最终对外回复。必须输出 JSON，格式为 "
                     '{"candidates":[{"id":"","title":"","tone":"","style_prompt":"","content":"","tags":[],'
                     '"must_not_commit":[],"fit_reason":"","risk_note":""}]}。'
-                    "content 写 80-180 字中文示例，style_prompt 写给后续 Agent 的语气和边界要求。"
+                    "content 写 80-180 字中文策略示例，style_prompt 写给后续 Agent 的策略、语气和边界要求。"
                 ),
             },
             {
@@ -203,6 +203,13 @@ class DealWorkbenchService(DealCrudService):
         ]
 
     async def _vendor_script_model_param_id(self, payload: dict[str, Any]) -> int | None:
+        explicit_id = (
+            payload.get("workbench_assistant_model_param_id")
+            or payload.get("assistant_model_param_id")
+            or payload.get("script_model_param_id")
+        )
+        if explicit_id:
+            return int(explicit_id)
         try:
             bindings = await self.runtime._resolve_agent_bindings("vendor_assessment", payload)
         except Exception:  # noqa: BLE001
@@ -227,6 +234,10 @@ class DealWorkbenchService(DealCrudService):
             "latest_buyer_message": payload.get("latest_buyer_message") or payload.get("buyer_feedback"),
             "previous_vendor_reply": payload.get("previous_vendor_reply"),
             "user_instruction": payload.get("user_instruction"),
+            "workbench_assistant_model_param_id": payload.get("workbench_assistant_model_param_id")
+            or payload.get("assistant_model_param_id")
+            or payload.get("script_model_param_id"),
+            "workbench_assistant_model": payload.get("workbench_assistant_model"),
         }
 
     @classmethod

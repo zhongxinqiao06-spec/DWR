@@ -442,7 +442,7 @@ watch(
     class="deal-wide-dialog"
     destroy-on-close
   >
-    <ElForm label-position="top">
+    <ElForm label-position="top" class="deal-crud-form-grid">
       <ElFormItem v-for="field in config.formFields" :key="field.field" :label="field.label">
         <ElInputNumber
           v-if="field.type === 'number'"
@@ -506,11 +506,6 @@ watch(
   max-width: calc(100vw - 32px);
 }
 
-:global(.deal-wide-dialog .el-dialog__body) {
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-}
-
 .deal-page-header {
   display: flex;
   justify-content: space-between;
@@ -563,6 +558,13 @@ watch(
   width: 100%;
 }
 
+.deal-crud-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  padding-right: 6px;
+}
+
 .structured-list {
   display: flex;
   width: 100%;
@@ -606,7 +608,8 @@ watch(
   .structured-row,
   .structured-row.two-col,
   .structured-row.object-row,
-  .structured-row.condition-row {
+  .structured-row.condition-row,
+  .deal-crud-form-grid {
     grid-template-columns: 1fr;
   }
 

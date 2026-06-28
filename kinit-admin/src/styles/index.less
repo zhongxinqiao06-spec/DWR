@@ -27,3 +27,26 @@
 .el-table__body tr.current-row>td.el-table__cell {
   background-color: rgba(var(--dw-cyber-cyan-rgb), 0.11) !important;
 }
+
+// 全局弹窗限制高度，标题栏和底部按钮保持可见，内容区内部滚动
+.el-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
+
+.el-dialog.is-fullscreen {
+  max-height: 100dvh;
+}
+
+.el-dialog__header,
+.el-dialog__footer {
+  flex: 0 0 auto;
+}
+
+.el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

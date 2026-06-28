@@ -1418,11 +1418,6 @@ onMounted(loadOptions)
   max-width: calc(100vw - 32px);
 }
 
-:global(.deal-wide-dialog .el-dialog__body) {
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-}
-
 .ao-card-3d() {
   border: 1px solid var(--ao-card-border);
   border-radius: 10px;

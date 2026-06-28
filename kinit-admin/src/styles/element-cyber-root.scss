@@ -625,6 +625,21 @@ body:has(.dw-layout) {
     color: var(--dw-text-sub);
   }
 
+  .form-grid > .el-form-item:has(.deal-json-field-editor),
+  .form-grid > .el-form-item:has(.deal-file-upload-field),
+  .form-grid > .el-form-item:has(.el-textarea),
+  .edit-form-grid > .el-form-item:has(.deal-json-field-editor),
+  .edit-form-grid > .el-form-item:has(.deal-file-upload-field),
+  .edit-form-grid > .el-form-item:has(.el-textarea),
+  .resource-form-grid > .el-form-item:has(.deal-json-field-editor),
+  .resource-form-grid > .el-form-item:has(.deal-file-upload-field),
+  .resource-form-grid > .el-form-item:has(.el-textarea),
+  .deal-crud-form-grid > .el-form-item:has(.deal-json-field-editor),
+  .deal-crud-form-grid > .el-form-item:has(.deal-file-upload-field),
+  .deal-crud-form-grid > .el-form-item:has(.el-textarea) {
+    grid-column: 1 / -1;
+  }
+
   .el-dialog__footer,
   .el-message-box__btns {
     border-top: 1px solid rgba(var(--dw-electric-purple-rgb), 0.14);

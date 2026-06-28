@@ -6,8 +6,12 @@ import {
   ElCollapseItem,
   ElInput,
   ElOption,
-  ElSelect
+  ElSelect,
+  ElTabPane,
+  ElTabs
 } from 'element-plus'
+import VueJsonPretty from 'vue-json-pretty'
+import 'vue-json-pretty/lib/styles.css'
 import { BaseButton } from '@/components/Button'
 
 defineOptions({ name: 'DealJsonFieldEditor' })
@@ -44,6 +48,7 @@ const emit = defineEmits<{
 const rawText = ref('')
 const rawError = ref('')
 const rawPanel = ref<string[]>([])
+const rawMode = ref<'visual' | 'source'>('visual')
 const visualRows = ref<any[]>([])
 const operators = [
   { label: '=', value: '=' },
@@ -71,6 +76,16 @@ const parseJsonMaybe = (value: any) => {
     return JSON.parse(trimmed)
   } catch {
     return value
+  }
+}
+
+const parseRawText = (value: string) => {
+  const trimmed = value.trim()
+  if (!trimmed) return { valid: true, empty: true, value: null }
+  try {
+    return { valid: true, empty: false, value: JSON.parse(trimmed) }
+  } catch {
+    return { valid: false, empty: false, value: null }
   }
 }
 
@@ -208,6 +223,20 @@ const syncRawText = () => {
         : JSON.stringify(value, null, 2)
 }
 
+const rawPreview = computed(() => parseRawText(rawText.value))
+
+const rawVisualModel = computed({
+  get: () => rawPreview.value.value,
+  set: (value) => {
+    rawText.value =
+      value === undefined || value === null || value === ''
+        ? ''
+        : JSON.stringify(value, null, 2)
+    rawError.value = ''
+    emit('update:modelValue', rawText.value)
+  }
+})
+
 watch(
   () => [props.modelValue, props.kind],
   () => {
@@ -334,16 +363,38 @@ const formatRawJson = () => {
     </template>
 
     <div v-if="kind === 'raw-json'" class="raw-json-editor">
-      <ElInput
-        :model-value="rawText"
-        type="textarea"
-        :rows="rawRows"
-        resize="vertical"
-        @update:model-value="updateRawText"
-      />
-      <div class="raw-actions">
-        <BaseButton link @click="formatRawJson">格式化</BaseButton>
-      </div>
+      <ElTabs v-model="rawMode" class="raw-json-tabs">
+        <ElTabPane label="可视化" name="visual">
+          <div v-if="rawPreview.valid && !rawPreview.empty" class="raw-json-viewer">
+            <VueJsonPretty
+              v-model:data="rawVisualModel"
+              :deep="5"
+              :show-length="true"
+              :show-line-number="true"
+              :show-line-numbers="true"
+              :show-icon="true"
+              :show-double-quotes="true"
+              :editable="true"
+              editable-trigger="dblclick"
+            />
+          </div>
+          <div v-else class="raw-json-empty">
+            {{ rawPreview.empty ? '暂无 JSON 内容' : 'JSON 格式不正确' }}
+          </div>
+        </ElTabPane>
+        <ElTabPane label="源码" name="source">
+          <ElInput
+            :model-value="rawText"
+            type="textarea"
+            :rows="rawRows"
+            resize="vertical"
+            @update:model-value="updateRawText"
+          />
+          <div class="raw-actions">
+            <BaseButton link @click="formatRawJson">格式化</BaseButton>
+          </div>
+        </ElTabPane>
+      </ElTabs>
     </div>
 
     <ElCollapse v-else v-model="rawPanel" class="advanced-json">
@@ -406,6 +457,32 @@ const formatRawJson = () => {
 .advanced-json {
   border-top: 0;
   border-bottom: 0;
+}
+
+.raw-json-tabs {
+  width: 100%;
+}
+
+.raw-json-viewer,
+.raw-json-empty {
+  min-height: 160px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  background: var(--el-fill-color-blank);
+}
+
+.raw-json-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary);
+}
+
+.raw-json-viewer :deep(.vjs-tree) {
+  color: var(--el-text-color-regular);
 }
 
 .raw-actions {

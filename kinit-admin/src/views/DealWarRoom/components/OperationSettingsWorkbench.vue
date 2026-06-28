@@ -25,6 +25,7 @@ import { Icon } from '@/components/Icon'
 import { dealBuyerConfigApi } from '@/api/deal/buyerConfig'
 import { dealDataApi } from '@/api/deal/data'
 import { dealVendorConfigApi } from '@/api/deal/vendorConfig'
+import DealJsonFieldEditor from './DealJsonFieldEditor.vue'
 
 defineOptions({ name: 'DealCampProfileCenter' })
 
@@ -460,7 +461,7 @@ const saveProfile = async () => {
   }
   saveLoading.value = true
   try {
-    const payload = {
+    const payload: Record<string, any> = {
       ...profileForm,
       profile_json: parseJson(profileForm.profile_json)
     }
@@ -745,7 +746,11 @@ onMounted(async () => {
                       <ElInput v-model="activeProfile.profile_text" type="textarea" :rows="12" />
                     </ElFormItem>
                     <ElFormItem label="整体画像 JSON">
-                      <ElInput v-model="activeProfile.profile_json" type="textarea" :rows="10" />
+                      <DealJsonFieldEditor
+                        v-model="activeProfile.profile_json"
+                        kind="raw-json"
+                        :raw-rows="8"
+                      />
                     </ElFormItem>
                     <BaseButton type="primary" :loading="saveLoading" @click="saveCurrentProfileText">
                       保存整体画像
@@ -825,8 +830,8 @@ onMounted(async () => {
       </template>
     </ElDialog>
 
-    <ElDialog v-model="roleDialogVisible" :title="roleDialogTitle" width="820px" destroy-on-close>
-      <ElForm label-position="top">
+    <ElDialog v-model="roleDialogVisible" :title="roleDialogTitle" width="920px" destroy-on-close>
+      <ElForm label-position="top" class="form-grid">
         <ElFormItem label="角色名称">
           <ElInput v-model="roleForm.role_name" clearable />
         </ElFormItem>
@@ -834,7 +839,7 @@ onMounted(async () => {
           <ElInput v-model="roleForm.profile_text" type="textarea" :rows="9" />
         </ElFormItem>
         <ElFormItem label="角色画像 JSON">
-          <ElInput v-model="roleForm.profile_json" type="textarea" :rows="8" />
+          <DealJsonFieldEditor v-model="roleForm.profile_json" kind="raw-json" :raw-rows="7" />
         </ElFormItem>
       </ElForm>
       <template #footer>

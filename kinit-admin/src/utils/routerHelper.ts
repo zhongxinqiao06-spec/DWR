@@ -13,8 +13,6 @@ const modules = import.meta.glob([
   '!../views/DealWarRoom/Workbench/copy.vue'
 ])
 
-const rightPaneLeafPaths = new Set(['/deal/vendor', '/deal/buyer'])
-
 /* Layout */
 export const Layout = () => import('@/layout/Layout.vue')
 
@@ -97,10 +95,7 @@ export const generateRoutesByFrontEnd = (
 }
 
 // 后端控制路由生成
-export const generateRoutesByServer = (
-  routes: AppCustomRouteRecordRaw[],
-  isRoot = true
-): AppRouteRecordRaw[] => {
+export const generateRoutesByServer = (routes: AppCustomRouteRecordRaw[]): AppRouteRecordRaw[] => {
   const res: AppRouteRecordRaw[] = []
 
   for (const route of routes) {
@@ -121,40 +116,9 @@ export const generateRoutesByServer = (
           component === '#' ? Layout : component.includes('##') ? getParentLayout() : comModule
       }
     }
-    if (
-      isRoot &&
-      route.component &&
-      component !== '#' &&
-      !component.includes('##') &&
-      !route.children?.length &&
-      rightPaneLeafPaths.has(route.path)
-    ) {
-      res.push({
-        path: route.path,
-        name: `${route.name}Layout`,
-        redirect: route.redirect,
-        component: Layout,
-        meta: {
-          ...route.meta,
-          activeMenu: route.path
-        },
-        children: [
-          {
-            path: '',
-            name: route.name,
-            component: data.component,
-            meta: {
-              ...route.meta,
-              activeMenu: route.path
-            }
-          }
-        ]
-      } as AppRouteRecordRaw)
-      continue
-    }
     // recursive child routes
     if (route.children) {
-      data.children = generateRoutesByServer(route.children, false)
+      data.children = generateRoutesByServer(route.children)
     }
     res.push(data as AppRouteRecordRaw)
   }

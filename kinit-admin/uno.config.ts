@@ -4,14 +4,17 @@ import { loadEnv } from 'vite'
 
 const root = process.cwd()
 
+const getMode = () => {
+  const modeArg = process.argv.find((arg) => arg === '--mode' || arg.startsWith('--mode='))
+  if (!modeArg) return process.env.NODE_ENV || 'development'
+  if (modeArg.includes('=')) return modeArg.split('=')[1]
+
+  const modeIndex = process.argv.indexOf(modeArg)
+  return process.argv[modeIndex + 1] || process.env.NODE_ENV || 'development'
+}
+
 const createPresetIcons = () => {
-  const isBuild = !!process.argv[4]
-  let env = {} as any
-  if (!isBuild) {
-    env = loadEnv(process.argv[3], root)
-  } else {
-    env = loadEnv(process.argv[4], root)
-  }
+  const env = loadEnv(getMode(), root)
 
   // @ts-ignore
   if (env.VITE_USE_ONLINE_ICON === 'true') {

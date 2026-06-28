@@ -99,8 +99,6 @@ const statusField: DealFieldConfig = {
 const enabledField = { ...statusField, field: 'enabled', label: '启用' }
 
 const dataModule = '数据管理'
-const vendorModule = '乙方作战配置'
-const buyerModule = '甲方对抗配置'
 const agentModule = 'Agent 角色配置'
 
 export const dealPageConfigs: Record<string, DealPageConfig> = {

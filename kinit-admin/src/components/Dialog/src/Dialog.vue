@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { ElDialog, ElScrollbar } from 'element-plus'
 import { propTypes } from '@/utils/propTypes'
-import { computed, useAttrs, ref, unref, useSlots, watch, nextTick } from 'vue'
+import {
+  computed,
+  useAttrs,
+  ref,
+  unref,
+  useSlots,
+  watch,
+  nextTick,
+  onMounted,
+  onBeforeUnmount
+} from 'vue'
 import { isNumber } from '@/utils/is'
 
 const slots = useSlots()
@@ -12,7 +22,7 @@ const props = defineProps({
   fullscreen: propTypes.bool.def(true),
   top: propTypes.string.def('8vh'),
   height: propTypes.oneOfType([String, Number]).def('500px'),
-  width: propTypes.oneOfType([String, Number]).def('700px')
+  width: propTypes.oneOfType([String, Number]).def('900px')
 })
 
 const getBindValue = computed(() => {
@@ -33,28 +43,60 @@ const toggleFull = () => {
   isFullscreen.value = !unref(isFullscreen)
 }
 
-const dialogHeight = ref(isNumber(props.height) ? `${props.height}px` : props.height)
+const normalizeHeight = (height: string | number) => (isNumber(height) ? `${height}px` : height)
+
+const getViewportContentHeight = () => {
+  if (typeof window === 'undefined') return normalizeHeight(props.height)
+  const windowHeight = document.documentElement.offsetHeight || window.innerHeight
+  const headerHeight = 54
+  const bodyPadding = 30
+  const footerHeight = slots.footer ? 63 : 0
+  return `${Math.max(160, windowHeight - 32 - headerHeight - bodyPadding - footerHeight)}px`
+}
+
+const dialogMaxHeight = ref(normalizeHeight(props.height))
+
+const refreshDialogMaxHeight = () => {
+  if (typeof window === 'undefined') {
+    dialogMaxHeight.value = normalizeHeight(props.height)
+    return
+  }
+  if (isFullscreen.value) {
+    const windowHeight = document.documentElement.offsetHeight || window.innerHeight
+    dialogMaxHeight.value = `${windowHeight - 55 - 60 - (slots.footer ? 63 : 0)}px`
+    return
+  }
+  dialogMaxHeight.value = `min(${normalizeHeight(props.height)}, ${getViewportContentHeight()})`
+}
 
 watch(
-  () => isFullscreen.value,
-  async (val: boolean) => {
+  () => [isFullscreen.value, props.height],
+  async () => {
     await nextTick()
-    if (val) {
-      const windowHeight = document.documentElement.offsetHeight
-      dialogHeight.value = `${windowHeight - 55 - 60 - (slots.footer ? 63 : 0)}px`
-    } else {
-      dialogHeight.value = isNumber(props.height) ? `${props.height}px` : props.height
-    }
+    refreshDialogMaxHeight()
   },
   {
     immediate: true
   }
 )
 
+onMounted(() => {
+  refreshDialogMaxHeight()
+  window.addEventListener('resize', refreshDialogMaxHeight)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', refreshDialogMaxHeight)
+})
+
 const dialogStyle = computed(() => {
-  return {
-    height: unref(dialogHeight)
-  }
+  return isFullscreen.value
+    ? {
+        height: unref(dialogMaxHeight)
+      }
+    : {
+        maxHeight: unref(dialogMaxHeight)
+      }
 })
 </script>
 
@@ -116,6 +158,7 @@ const dialogStyle = computed(() => {
 
 .@{elNamespace}-dialog {
   margin: 0 !important;
+  max-width: calc(100vw - 32px);
 
   &__header {
     height: 54px;

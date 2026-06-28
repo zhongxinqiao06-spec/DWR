@@ -876,6 +876,8 @@ class DealAgentRuntime:
             user_payload["selected_script"] = payload.get("selected_script")
             user_payload["script_style"] = payload.get("script_style")
             user_payload["script_library"] = payload.get("script_library")
+            user_payload["workbench_assistant_model_param_id"] = payload.get("workbench_assistant_model_param_id")
+            user_payload["workbench_assistant_model"] = payload.get("workbench_assistant_model")
         if agent.is_primary == 1:
             user_payload["prior_agent_outputs"] = payload.get("agent_outputs") or []
         return [
@@ -1133,8 +1135,8 @@ class DealAgentRuntime:
             "risk_note": script.get("risk_note"),
         }
         return (
-            "本轮乙方用户已先筛选一条话术风格。所有乙方子 Agent 与乙方主 Agent 必须以它作为统一沟通口径，"
-            "但不能把示例话术当成唯一事实，也不能绕过项目画像、证据和用户底线。"
+            "本轮乙方用户已先筛选一条沟通策略。所有乙方子 Agent 与乙方主 Agent 必须以它作为统一沟通口径，"
+            "但不能把策略示例当成唯一事实，也不能绕过项目画像、证据和用户底线。"
             "输出正式建议时要体现该语气、标签和不可承诺点。\n"
             f"{json.dumps(compact, ensure_ascii=False, default=str)}"
         )
@@ -1182,7 +1184,7 @@ class DealAgentRuntime:
     def _apply_vendor_script_style(cls, reply: str, selected_script: dict[str, Any]) -> str:
         if not selected_script:
             return reply
-        title = selected_script.get("title") or "本轮筛选话术"
+        title = selected_script.get("title") or "本轮筛选策略"
         tone = selected_script.get("tone") or "协商"
         content = selected_script.get("content")
         must_not_commit = cls._script_list(selected_script.get("must_not_commit"))
@@ -1431,6 +1433,8 @@ class DealAgentRuntime:
             "assessment": assessment,
             "selected_script": self._selected_script_payload(payload),
             "script_style": self._script_style_payload(payload),
+            "workbench_assistant_model_param_id": payload.get("workbench_assistant_model_param_id"),
+            "workbench_assistant_model": payload.get("workbench_assistant_model"),
             "config_context_summary": config_context.get("summary"),
             "camp_profile": config_context.get("camp_profile"),
             "role_profile": config_context.get("role_profile"),
@@ -1488,6 +1492,8 @@ class DealAgentRuntime:
             result["structured_llm_json"] = self._aggregate_structured_llm_json(agent_outputs)
             result["selected_script"] = self._selected_script_payload(payload)
             result["script_style"] = self._script_style_payload(payload)
+            result["workbench_assistant_model_param_id"] = payload.get("workbench_assistant_model_param_id")
+            result["workbench_assistant_model"] = payload.get("workbench_assistant_model")
             return result
 
         if scenario == "pressure_test":

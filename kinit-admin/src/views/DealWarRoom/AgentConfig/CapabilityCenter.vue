@@ -930,11 +930,6 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - 32px);
 }
 
-:global(.deal-wide-dialog .el-dialog__body) {
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-}
-
 .capability-page {
   display: flex;
   flex: 1;

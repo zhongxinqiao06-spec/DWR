@@ -3,6 +3,7 @@
 
 import asyncio
 import hashlib
+import io
 import os
 import re
 import uuid
@@ -12,7 +13,7 @@ from typing import Any
 from urllib.parse import quote_plus
 
 import httpx
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -22,8 +23,402 @@ from apps.deal.data import models as data_models
 
 
 class DealDataService(DealCrudService):
+    REQUIREMENT_MAX_UPLOAD_SIZE = 20 * 1024 * 1024
+    REQUIREMENT_SECTION_HEADINGS = (
+        "项目概述",
+        "项目简介",
+        "项目背景",
+        "建设背景",
+        "需求概述",
+        "需求摘要",
+        "采购内容",
+        "建设内容",
+        "业务场景",
+        "应用场景",
+        "需求范围",
+        "建设范围",
+        "项目范围",
+        "服务范围",
+        "功能需求",
+        "技术要求",
+        "痛点",
+        "问题",
+        "现状问题",
+        "挑战",
+        "难点",
+        "预算",
+        "最高限价",
+        "联系人",
+    )
+
     def __init__(self, db: AsyncSession):
         super().__init__(db, DATA_RESOURCE_SPECS)
+
+    async def parse_requirement_file(self, file: UploadFile) -> dict[str, Any]:
+        filename = file.filename or ""
+        suffix = os.path.splitext(filename)[1].lower()
+        content_type = (file.content_type or "").lower()
+        file_bytes = await file.read()
+
+        if not file_bytes:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="上传文件不能为空")
+        if len(file_bytes) > self.REQUIREMENT_MAX_UPLOAD_SIZE:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="上传文件不能超过 20MB")
+
+        parser_type, text = self._extract_requirement_document_text(file_bytes, suffix, content_type)
+        normalized_text = self._normalize_document_text(text)
+        if not normalized_text:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="未解析到可用文本，请确认 PDF 不是扫描件或图片版文件",
+            )
+
+        fields = self._extract_requirement_fields(normalized_text, filename)
+        return {
+            "filename": filename,
+            "content_type": content_type,
+            "parser_type": parser_type,
+            "text_length": len(normalized_text),
+            "fields": fields,
+            "raw_text": normalized_text[:12000],
+        }
+
+    @classmethod
+    def _extract_requirement_document_text(
+        cls,
+        file_bytes: bytes,
+        suffix: str,
+        content_type: str,
+    ) -> tuple[str, str]:
+        if suffix == ".pdf" or content_type == "application/pdf":
+            return "pdf", cls._extract_pdf_text(file_bytes)
+        if (
+            suffix == ".docx"
+            or content_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ):
+            return "docx", cls._extract_docx_text(file_bytes)
+        if suffix == ".doc" or content_type == "application/msword":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="暂不支持旧版 .doc 文件，请另存为 .docx 后上传",
+            )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="仅支持 Word(docx) 或 PDF 文件")
+
+    @staticmethod
+    def _extract_docx_text(file_bytes: bytes) -> str:
+        try:
+            from docx import Document
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="后端缺少 python-docx 依赖，无法解析 Word 文件",
+            ) from exc
+
+        try:
+            document = Document(io.BytesIO(file_bytes))
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Word 文件解析失败") from exc
+
+        lines: list[str] = []
+        for paragraph in document.paragraphs:
+            text = paragraph.text.strip()
+            if text:
+                lines.append(text)
+        for table in document.tables:
+            for row in table.rows:
+                cells = [cell.text.strip() for cell in row.cells if cell.text and cell.text.strip()]
+                if cells:
+                    lines.append(" | ".join(cells))
+        return "\n".join(lines)
+
+    @staticmethod
+    def _extract_pdf_text(file_bytes: bytes) -> str:
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="后端缺少 pypdf 依赖，无法解析 PDF 文件",
+            ) from exc
+
+        try:
+            reader = PdfReader(io.BytesIO(file_bytes))
+            if reader.is_encrypted:
+                reader.decrypt("")
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PDF 文件读取失败") from exc
+
+        pages: list[str] = []
+        for page in reader.pages[:80]:
+            try:
+                page_text = page.extract_text() or ""
+            except Exception:
+                page_text = ""
+            if page_text.strip():
+                pages.append(page_text)
+        return "\n".join(pages)
+
+    @classmethod
+    def _extract_requirement_fields(cls, text: str, filename: str = "") -> dict[str, Any]:
+        lines = cls._document_lines(text)
+        buyer_name = cls._extract_labeled_value(
+            lines,
+            ("甲方名称", "甲方", "采购人", "招标人", "客户名称", "买方", "业主单位", "建设单位"),
+            max_len=160,
+        )
+        requirement_title = cls._extract_labeled_value(
+            lines,
+            ("需求标题", "项目名称", "招标项目名称", "采购项目名称", "标题"),
+            max_len=200,
+        ) or cls._guess_title(lines, filename)
+        requirement_code = cls._extract_labeled_value(
+            lines,
+            ("需求编号", "项目编号", "招标编号", "采购编号", "项目代码"),
+            max_len=80,
+        )
+        business_scenario = cls._extract_labeled_value(
+            lines,
+            ("业务场景", "应用场景", "建设背景", "项目背景", "业务背景"),
+            max_len=160,
+        ) or cls._extract_section_text(lines, ("业务场景", "应用场景", "建设背景", "项目背景"), 160)
+        budget_range = cls._extract_labeled_value(
+            lines,
+            ("预算范围", "预算金额", "项目预算", "最高限价", "控制价", "采购预算"),
+            max_len=80,
+        ) or cls._guess_budget(text)
+        summary = cls._extract_labeled_value(
+            lines,
+            ("需求摘要", "需求概述", "项目概述", "项目简介", "建设内容", "采购内容"),
+            max_len=600,
+        ) or cls._extract_section_text(lines, ("需求摘要", "需求概述", "项目概述", "项目简介", "建设内容", "采购内容"), 600)
+        if not summary:
+            summary = re.sub(r"\s+", " ", text).strip()[:600]
+
+        scope_json = cls._extract_section_items(
+            lines,
+            ("需求范围", "建设范围", "项目范围", "服务范围", "功能需求", "技术要求", "采购内容", "建设内容"),
+            limit=10,
+        ) or cls._extract_keyword_lines(lines, ("需", "功能", "支持", "实现", "建设", "服务"), limit=8)
+        pain_points_json = cls._extract_section_items(
+            lines,
+            ("痛点", "问题", "现状问题", "挑战", "难点"),
+            limit=8,
+        ) or cls._extract_keyword_lines(lines, ("痛点", "问题", "风险", "难点", "不足", "瓶颈"), limit=6)
+        stakeholders_json = cls._extract_stakeholders(lines, buyer_name)
+        tags_json = cls._extract_requirement_tags(text, buyer_name, budget_range)
+
+        return cls._compact_fields(
+            {
+                "requirement_code": requirement_code,
+                "requirement_title": requirement_title,
+                "buyer_name": buyer_name,
+                "business_scenario": business_scenario,
+                "budget_range": budget_range,
+                "priority": cls._guess_priority(text),
+                "summary": summary,
+                "scope_json": scope_json,
+                "pain_points_json": pain_points_json,
+                "stakeholders_json": stakeholders_json,
+                "tags_json": tags_json,
+            }
+        )
+
+    @staticmethod
+    def _normalize_document_text(value: str) -> str:
+        text = str(value or "").replace("\r", "\n").replace("\u3000", " ")
+        text = re.sub(r"[ \t]+", " ", text)
+        text = re.sub(r"\n{3,}", "\n\n", text)
+        return text.strip()
+
+    @classmethod
+    def _document_lines(cls, text: str) -> list[str]:
+        lines = []
+        for line in re.split(r"[\n\f]+", text):
+            cleaned = cls._clean_extracted_value(line, max_len=500)
+            if cleaned:
+                lines.append(cleaned)
+        return lines
+
+    @classmethod
+    def _extract_labeled_value(
+        cls,
+        lines: list[str],
+        labels: tuple[str, ...],
+        max_len: int = 200,
+    ) -> str:
+        if not lines:
+            return ""
+        label_group = "|".join(re.escape(label) for label in labels)
+        direct_pattern = re.compile(rf"^(?:{label_group})\s*(?:[:：|｜]\s*|\s+)(.+)$")
+        for index, line in enumerate(lines):
+            match = direct_pattern.search(line)
+            if match:
+                return cls._clean_extracted_value(match.group(1), max_len=max_len)
+            parts = [part.strip() for part in re.split(r"\s*[|｜]\s*", line) if part.strip()]
+            if len(parts) >= 2 and parts[0].rstrip(":：") in labels:
+                return cls._clean_extracted_value(parts[1], max_len=max_len)
+            if line.rstrip(":：") in labels and index + 1 < len(lines):
+                return cls._clean_extracted_value(lines[index + 1], max_len=max_len)
+        return ""
+
+    @classmethod
+    def _extract_section_text(cls, lines: list[str], headings: tuple[str, ...], max_len: int) -> str:
+        items = cls._extract_section_items(lines, headings, limit=5)
+        return "；".join(items)[:max_len]
+
+    @classmethod
+    def _extract_section_items(cls, lines: list[str], headings: tuple[str, ...], limit: int = 8) -> list[str]:
+        for index, line in enumerate(lines):
+            inline_value = cls._extract_labeled_value([line], headings, max_len=500)
+            if inline_value:
+                return cls._unique_limited(cls._split_inline_items(inline_value), limit)
+            if not cls._matches_heading(line, headings):
+                continue
+
+            collected: list[str] = []
+            for next_line in lines[index + 1 : index + 18]:
+                if cls._looks_like_any_heading(next_line) and collected:
+                    break
+                cleaned = cls._strip_bullet(next_line)
+                if cleaned and not cls._matches_heading(cleaned, headings):
+                    collected.extend(cls._split_inline_items(cleaned))
+                if len(collected) >= limit:
+                    break
+            if collected:
+                return cls._unique_limited(collected, limit)
+        return []
+
+    @classmethod
+    def _extract_keyword_lines(cls, lines: list[str], keywords: tuple[str, ...], limit: int) -> list[str]:
+        candidates = []
+        for line in lines:
+            cleaned = cls._strip_bullet(line)
+            if 8 <= len(cleaned) <= 180 and any(keyword in cleaned for keyword in keywords):
+                candidates.append(cleaned)
+        return cls._unique_limited(candidates, limit)
+
+    @classmethod
+    def _extract_stakeholders(cls, lines: list[str], buyer_name: str) -> list[dict[str, str]]:
+        stakeholders: list[dict[str, str]] = []
+        if buyer_name:
+            stakeholders.append({"role": "甲方", "name": buyer_name, "influence": "高"})
+        contact = cls._extract_labeled_value(lines, ("联系人", "项目负责人", "业务负责人", "采购联系人"), max_len=80)
+        if contact and contact != buyer_name:
+            stakeholders.append({"role": "联系人", "name": contact, "influence": "中"})
+        return stakeholders
+
+    @staticmethod
+    def _extract_requirement_tags(text: str, buyer_name: str = "", budget_range: str = "") -> list[str]:
+        lower_text = text.lower()
+        candidates = (
+            "招标",
+            "投标",
+            "采购",
+            "预算",
+            "数字化",
+            "系统集成",
+            "平台",
+            "数据",
+            "数据治理",
+            "数据中台",
+            "运维",
+            "安全",
+            "AI",
+            "大模型",
+            "知识库",
+            "CRM",
+            "ERP",
+            "BI",
+            "SaaS",
+            "私有化",
+            "国产化",
+        )
+        tags = [tag for tag in candidates if tag in text or tag.lower() in lower_text]
+        if buyer_name:
+            tags.insert(0, buyer_name)
+        if budget_range and "预算" not in tags:
+            tags.append("预算")
+        return DealDataService._unique_limited(tags, 10, max_len=40)
+
+    @staticmethod
+    def _guess_priority(text: str) -> str:
+        if any(word in text for word in ("高优先级", "紧急", "必须", "关键", "核心", "立即", "上线期限")):
+            return "high"
+        if any(word in text for word in ("低优先级", "可选", "后续", "非关键", "可暂缓")):
+            return "low"
+        return ""
+
+    @staticmethod
+    def _guess_budget(text: str) -> str:
+        match = re.search(
+            r"(?:预算|最高限价|控制价|金额)[^。\n]{0,30}?([0-9][0-9,，.]*\s*(?:万元|亿元|元|万|亿))",
+            text,
+        )
+        return match.group(1).replace("，", ",") if match else ""
+
+    @classmethod
+    def _guess_title(cls, lines: list[str], filename: str = "") -> str:
+        ignored = ("目录", "声明", "保密", "版本", "修订记录")
+        for line in lines[:30]:
+            candidate = cls._strip_bullet(line)
+            if 4 <= len(candidate) <= 120 and not candidate.endswith((":", "：")):
+                if not any(word in candidate for word in ignored):
+                    return candidate[:200]
+        fallback = os.path.splitext(filename or "")[0].strip()
+        return fallback[:200]
+
+    @staticmethod
+    def _matches_heading(line: str, headings: tuple[str, ...]) -> bool:
+        normalized = re.sub(r"^[一二三四五六七八九十\d]+[、.．)\s]+", "", line).strip()
+        normalized = normalized.rstrip(":：")
+        return normalized in headings
+
+    @classmethod
+    def _looks_like_any_heading(cls, line: str) -> bool:
+        if len(line) > 36:
+            return False
+        if line.endswith((":", "：")):
+            return True
+        return cls._matches_heading(line, cls.REQUIREMENT_SECTION_HEADINGS)
+
+    @staticmethod
+    def _split_inline_items(value: str) -> list[str]:
+        items = re.split(r"[;；]\s*|(?:\s+[0-9]+[、.)]\s*)", value)
+        return [item.strip() for item in items if item and item.strip()]
+
+    @classmethod
+    def _strip_bullet(cls, value: str) -> str:
+        text = re.sub(r"^\s*(?:[-*•●○]|[0-9]+[、.)]|[一二三四五六七八九十]+[、.．])\s*", "", str(value or ""))
+        return cls._clean_extracted_value(text, max_len=500)
+
+    @staticmethod
+    def _clean_extracted_value(value: Any, max_len: int = 200) -> str:
+        text = re.sub(r"\s+", " ", str(value or "")).strip()
+        text = text.strip(" \t\r\n:-—-")
+        return text[:max_len]
+
+    @staticmethod
+    def _unique_limited(items: list[Any], limit: int, max_len: int = 120) -> list[str]:
+        result: list[str] = []
+        seen: set[str] = set()
+        for item in items:
+            cleaned = DealDataService._clean_extracted_value(item, max_len=max_len)
+            key = cleaned.lower()
+            if cleaned and key not in seen:
+                result.append(cleaned)
+                seen.add(key)
+            if len(result) >= limit:
+                break
+        return result
+
+    @staticmethod
+    def _compact_fields(fields: dict[str, Any]) -> dict[str, Any]:
+        compacted: dict[str, Any] = {}
+        for key, value in fields.items():
+            if value is None or value == "" or value == [] or value == {}:
+                continue
+            compacted[key] = value
+        return compacted
 
     async def mining_search(self, data: dict[str, Any], user_id: int | None = None) -> dict[str, Any]:
         buyer_keyword = str(data.get("buyer_keyword") or data.get("keyword") or "").strip()

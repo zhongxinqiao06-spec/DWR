@@ -86,7 +86,6 @@ const runningType = ref<RuntimeType | ''>('')
 const loading = ref(false)
 const reportVisible = ref(false)
 const archiveVisible = ref(false)
-const scriptLibraryVisible = ref(false)
 const scriptLibraryLoading = ref(false)
 const archiveLoading = ref(false)
 const talkBoard = ref<HTMLElement>()
@@ -101,6 +100,7 @@ const selectedProjectId = ref<number>()
 const selectedVendorAgentIds = ref<number[]>([])
 const selectedBuyerAgentIds = ref<number[]>([])
 const selectedReviewAgentIds = ref<number[]>([])
+const selectedWorkbenchModelParamId = ref<number | 'follow'>('follow')
 
 const formalMessages = ref<TalkMessage[]>([])
 const runtimeEvents = ref<DealRuntimeEvent[]>([])
@@ -115,7 +115,9 @@ const archiveName = ref('')
 const archiveDesc = ref('')
 const vendorScriptLibrary = ref<VendorScriptLibrary>()
 const selectedVendorScript = ref<VendorScriptCandidate>()
+const appliedVendorStrategy = ref<VendorScriptCandidate>()
 const pendingVendorRun = ref<VendorRunContext>()
+const scriptLibraryError = ref('')
 
 const currentProject = computed(() =>
   projects.value.find((item) => item.id === selectedProjectId.value)
@@ -132,7 +134,6 @@ const conversationMessages = computed(() => {
   if (!currentProject.value) return []
   return [initialBuyerMessage.value, ...formalMessages.value]
 })
-const traceItems = computed(() => runtimeEvents.value.slice(-80).reverse())
 const agentPanelList = computed(() => Object.values(agentPanels.value))
 const buyerMessageList = computed(() =>
   conversationMessages.value.filter((item) => item.camp === 'buyer')
@@ -143,8 +144,22 @@ const buyerAgentPanelList = computed(() =>
 const vendorAgentPanelList = computed(() =>
   agentPanelList.value.filter((item) => item.camp === 'vendor')
 )
+const vendorStrategyRecommendations = computed<VendorScriptCandidate[]>(() => {
+  const candidates = vendorScriptLibrary.value?.candidates || []
+  if (candidates.length) return candidates
+  const raw = vendorPlan.value?.raw || {}
+  const selected = raw.selected_script || raw.script_style
+  return selected?.id ? [selected as VendorScriptCandidate] : []
+})
 const primaryVendorAgent = computed(() => vendorAgents.value.find((item) => item.is_primary === 1))
 const primaryBuyerAgent = computed(() => buyerAgents.value.find((item) => item.is_primary === 1))
+const strategyPanelStatus = computed(() => {
+  if (scriptLibraryLoading.value) return '策略生成中'
+  if (isRunning.value) return 'Agent 协同中'
+  if (vendorPlan.value) return '选择策略改写发言'
+  if (vendorStrategyRecommendations.value.length) return '待选择策略'
+  return '等待推荐'
+})
 const canStartVendor = computed(
   () =>
     Boolean(selectedProjectId.value) &&
@@ -237,7 +252,7 @@ const phaseMeta = computed(() => {
     },
     vendor_review: {
       title: '等待用户审批',
-      hint: '可以聊天式要求调整策略、底线或话术，也可以批准发送。',
+      hint: '可以聊天式要求调整策略、底线或发言，也可以批准发送。',
       tone: 'orange'
     },
     vendor_sent: {
@@ -312,6 +327,75 @@ const agentOptionLabel = (agent: any) => {
   const primary = agent.is_primary === 1 ? '主' : '子'
   return `${agent.agent_name} · ${primary} Agent · ${agentModelLabel(agent)}`
 }
+
+const modelParams = computed(() => workflowOptions.value.modelParams || [])
+const modelDeployments = computed(() => workflowOptions.value.modelDeployments || [])
+const modelDeploymentMap = computed(() => {
+  const map: Record<number, any> = {}
+  modelDeployments.value.forEach((item: any) => {
+    map[item.id] = item
+  })
+  return map
+})
+const workbenchModelOptions = computed(() =>
+  modelParams.value
+    .filter((item: any) => {
+      const deployment = modelDeploymentMap.value[item.model_deployment_id]
+      return (
+        item.status === 1 &&
+        deployment?.status === 1 &&
+        deployment?.model_type === 'chat' &&
+        deployment?.provider?.enabled !== 0
+      )
+    })
+    .map((item: any) => {
+      const deployment = modelDeploymentMap.value[item.model_deployment_id] || {}
+      const provider = deployment.provider_name || deployment.provider_code || '未绑定供应商'
+      const model = deployment.model_name || deployment.model_code || item.model_name || '未绑定模型'
+      return {
+        id: item.id,
+        label: `${provider} / ${model}`,
+        hint: `${item.config_name || item.model_name} · ${item.max_tokens || 2000} tokens · ${item.timeout_seconds || 60}s`,
+        param: item,
+        deployment
+      }
+    })
+)
+const selectedWorkbenchModelOption = computed(() =>
+  selectedWorkbenchModelParamId.value !== 'follow'
+    ? workbenchModelOptions.value.find((item) => item.id === selectedWorkbenchModelParamId.value)
+    : undefined
+)
+const defaultWorkbenchModelLabel = computed(() =>
+  primaryVendorAgent.value ? agentModelLabel(primaryVendorAgent.value) : '网关默认 deepseek-v4-pro'
+)
+const workbenchAssistantModelPayload = () => {
+  const selected = selectedWorkbenchModelOption.value
+  if (selected) {
+    return {
+      mode: 'explicit',
+      model_param_id: selected.id,
+      label: selected.label,
+      hint: selected.hint,
+      model_param: selected.param,
+      model_deployment: selected.deployment
+    }
+  }
+  return {
+    mode: 'follow_vendor_primary',
+    label: defaultWorkbenchModelLabel.value,
+    hint: '未显式选择时，策略推荐跟随乙方主 Agent；再没有配置则走模型网关默认。'
+  }
+}
+
+watch(workbenchModelOptions, (options) => {
+  if (
+    selectedWorkbenchModelParamId.value !== 'follow' &&
+    !options.some((item) => item.id === selectedWorkbenchModelParamId.value)
+  ) {
+    selectedWorkbenchModelParamId.value = 'follow'
+  }
+})
 
 const shortJson = (value: any) => {
   if (!value) return ''
@@ -444,8 +528,9 @@ const resetLocalRuntimeState = () => {
   finalReason.value = ''
   vendorScriptLibrary.value = undefined
   selectedVendorScript.value = undefined
+  appliedVendorStrategy.value = undefined
   pendingVendorRun.value = undefined
-  scriptLibraryVisible.value = false
+  scriptLibraryError.value = ''
 }
 
 const defaultArchiveName = () => {
@@ -586,17 +671,26 @@ const scriptStylePayload = (candidate?: VendorScriptCandidate) =>
       }
     : undefined
 
+const strategyKey = (candidate?: VendorScriptCandidate) =>
+  candidate ? `${candidate.id}/${candidate.tone || candidate.title}` : 'approved_by_user'
+
 const buildVendorRunPayload = (
   context: VendorRunContext,
   candidate?: VendorScriptCandidate,
   library?: VendorScriptLibrary
 ) => {
   const scriptStyle = scriptStylePayload(candidate)
+  const assistantModel = workbenchAssistantModelPayload()
+  const assistantModelParamId =
+    selectedWorkbenchModelParamId.value === 'follow' ? undefined : selectedWorkbenchModelParamId.value
   return {
     phase: context.currentPhase,
     strict_config: true,
     user_instruction: userInstruction.value,
     vendor_agent_ids: selectedVendorAgentIds.value,
+    workbench_assistant_model_param_id: assistantModelParamId,
+    assistant_model_param_id: assistantModelParamId,
+    workbench_assistant_model: assistantModel,
     query:
       context.currentPhase === 'vendor_analysis'
         ? `${currentProject.value?.project_name || ''} ${context.buyerMessage}`.trim()
@@ -616,9 +710,71 @@ const buildVendorRunPayload = (
       previous_vendor_reply: context.previousVendorReply,
       selected_script: candidate,
       script_style: scriptStyle,
-      script_library: library
+      script_library: library,
+      workbench_assistant_model_param_id: assistantModelParamId,
+      workbench_assistant_model: assistantModel
     },
     conversation: conversationPayload()
+  }
+}
+
+const fallbackVendorScriptLibrary = (
+  context: VendorRunContext,
+  reason = 'local_fallback'
+): VendorScriptLibrary => {
+  const projectName = currentProject.value?.project_name || '当前项目'
+  const buyerMessage = context.buyerMessage || '甲方当前诉求'
+  const instruction = userInstruction.value.trim()
+  const candidates: VendorScriptCandidate[] = [
+    {
+      id: 'firm-cooperative',
+      title: '守住底线，合作推进',
+      tone: '稳健协商',
+      style_prompt: `保持合作姿态，但每一个让步都要绑定范围、付款、验收或周期交换条件。${instruction ? `同时遵守乙方内部要求：${instruction}` : ''}`,
+      content: `感谢贵方对${projectName}的反馈。我们愿意继续配合细化方案，但需要把报价、范围、交付节奏和验收口径同步确认，避免单方面扩展乙方交付风险。`,
+      tags: ['守底线', '换条件', '稳健'],
+      must_not_commit: ['不承诺无边界扩范围', '不承诺无条件降价', '不接受主观验收'],
+      fit_reason: `适合回应“${buyerMessage.slice(0, 80)}”，在不激化关系的前提下稳住核心边界。`,
+      risk_note: '语气偏稳，成交推进速度可能慢于强让步口径。'
+    },
+    {
+      id: 'soft-space',
+      title: '柔和让步，保留空间',
+      tone: '柔和克制',
+      style_prompt: `先承接甲方压力，再用选项式表达给出空间，避免一次性暴露最终底线。${instruction ? `同时遵守乙方内部要求：${instruction}` : ''}`,
+      content:
+        '我们理解贵方对预算和上线节奏的压力，也愿意把方案拆成更容易推进的组合。若需要调整价格或周期，建议同步确认一期范围、资源配合和付款节点。',
+      tags: ['柔和', '留空间', '选项式'],
+      must_not_commit: ['不暴露最终底价', '不直接承诺全范围压缩', '不承诺免费增加模块'],
+      fit_reason: '适合战略客户或关系敏感场景，给销售保留二次谈判空间。',
+      risk_note: '若甲方强势压价，可能需要后续补充更明确的红线。'
+    },
+    {
+      id: 'clear-close',
+      title: '条件清晰，快速收口',
+      tone: '直接明确',
+      style_prompt: `用清单化方式明确可接受条件、不可承诺点和下一步动作，减少反复拉扯。${instruction ? `同时遵守乙方内部要求：${instruction}` : ''}`,
+      content:
+        '为保证双方快速对齐，我们建议本轮直接确认三件事：一期范围冻结、付款与验收节点写入合同、新增或压缩项以变更方式评估。满足这些前提后，乙方可以继续推进报价优化。',
+      tags: ['收口', '清单', '明确'],
+      must_not_commit: ['不接受口头变更', '不接受尾款长期后置', '不承担无限责任'],
+      fit_reason: '适合多轮拉扯后需要推动决策、锁定交换条件的阶段。',
+      risk_note: '语气更硬，需避免在战略客户场景中过早压缩谈判弹性。'
+    }
+  ]
+  return {
+    library_id: `local-script-library-${Date.now()}`,
+    generated_by: reason,
+    candidates,
+    context_summary: {
+      project_name: projectName,
+      phase: context.currentPhase,
+      round_no: context.roundNo,
+      latest_buyer_message: context.buyerMessage,
+      previous_vendor_reply: context.previousVendorReply,
+      workbench_assistant_model: workbenchAssistantModelPayload(),
+      candidate_count: candidates.length
+    }
   }
 }
 
@@ -666,9 +822,59 @@ const scrollAgentStreams = async (camp?: Camp) => {
   if (target) target.scrollTop = target.scrollHeight
 }
 
-const traceTitle = (event: DealRuntimeEvent) => {
-  const agentName = event.agent_name ? `${event.agent_name} · ` : ''
-  return `${agentName}${event.type}${event.node_id ? ` / ${event.node_id}` : ''}`
+const compactText = (value: any) => {
+  if (!value) return ''
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return value.map((item) => compactText(item)).filter(Boolean).join('；')
+  if (typeof value === 'object') {
+    return (
+      value.level ||
+      value.decision ||
+      value.reason ||
+      value.risk ||
+      value.suggestion ||
+      value.profile_role ||
+      shortJson(value)
+    )
+  }
+  return String(value)
+}
+
+const agentStructuredRows = (panel: AgentPanel) => {
+  const wrapped = panel.output || {}
+  const output = wrapped.output || wrapped
+  const assessment = output.assessment || output[output.advisor_type] || output.primary_decision
+  const rows = [
+    {
+      label: '角色',
+      value: output.advisor_type || wrapped.advisor_type || panel.advisorType || panel.nodeId || 'Agent'
+    },
+    {
+      label: '结论',
+      value: compactText(assessment || output.primary_action || output.buyer_action || output.decision)
+    },
+    {
+      label: '证据',
+      value: `${output.evidence_count ?? output.rag_hits?.length ?? 0} 条`
+    },
+    {
+      label: 'Schema',
+      value: output.schema_validation?.skipped
+        ? '未绑定'
+        : output.schema_validation?.valid === false
+          ? '需修正'
+          : '已通过'
+    },
+    {
+      label: '画像',
+      value:
+        output.config_context_summary?.role_name ||
+        output.role_profile?.role_name ||
+        output.config_context_summary?.camp_profile_name ||
+        '默认'
+    }
+  ]
+  return rows.filter((item) => item.value)
 }
 
 const handleRuntimeEvent = (type: RuntimeType, event: DealRuntimeEvent) => {
@@ -779,6 +985,7 @@ const applyRuntimeOutput = (type: RuntimeType, output: Record<string, any>) => {
 const generateVendorScriptLibrary = async (context: VendorRunContext) => {
   scriptLibraryLoading.value = true
   selectedVendorScript.value = undefined
+  scriptLibraryError.value = ''
   try {
     const res = await generateVendorScriptLibraryApi(
       selectedProjectId.value!,
@@ -786,10 +993,14 @@ const generateVendorScriptLibrary = async (context: VendorRunContext) => {
     )
     vendorScriptLibrary.value = res.data
     if (!vendorScriptLibrary.value?.candidates?.length) {
-      ElMessage.warning('未生成可用话术候选，请稍后重试')
+      scriptLibraryError.value = '接口未返回可用候选，已切换为本地兜底策略。'
+      vendorScriptLibrary.value = fallbackVendorScriptLibrary(context, 'empty_api_fallback')
     }
   } catch (error: any) {
-    ElMessage.error(error?.message || '生成乙方话术库失败')
+    scriptLibraryError.value = error?.message
+      ? `接口生成失败：${error.message}。已切换为本地兜底策略。`
+      : '接口生成失败，已切换为本地兜底策略。'
+    vendorScriptLibrary.value = fallbackVendorScriptLibrary(context, 'api_error_fallback')
   } finally {
     scriptLibraryLoading.value = false
   }
@@ -799,7 +1010,8 @@ const openVendorScriptLibrary = async (context: VendorRunContext) => {
   pendingVendorRun.value = context
   vendorScriptLibrary.value = undefined
   selectedVendorScript.value = undefined
-  scriptLibraryVisible.value = true
+  appliedVendorStrategy.value = undefined
+  scriptLibraryError.value = ''
   await generateVendorScriptLibrary(context)
 }
 
@@ -814,11 +1026,12 @@ const selectVendorScript = async (candidate: VendorScriptCandidate) => {
   const context = pendingVendorRun.value
   const library = vendorScriptLibrary.value
   const style = scriptStylePayload(candidate)
+  const assistantModel = workbenchAssistantModelPayload()
   try {
     await addInterventionApi(selectedProjectId.value!, {
       intervention_type: 'vendor_script_selected',
       buyer_feedback: context.buyerMessage,
-      selected_strategy: `${candidate.id}/${candidate.tone}`,
+      selected_strategy: strategyKey(candidate),
       edited_reply: candidate.content,
       baseline_changes_json: {
         phase: context.currentPhase,
@@ -826,13 +1039,82 @@ const selectVendorScript = async (candidate: VendorScriptCandidate) => {
         script_library: library,
         selected_script: candidate,
         script_style: style,
+        workbench_assistant_model_param_id:
+          selectedWorkbenchModelParamId.value === 'follow' ? undefined : selectedWorkbenchModelParamId.value,
+        workbench_assistant_model: assistantModel,
         conversation: conversationPayload()
       }
     })
-    scriptLibraryVisible.value = false
     await startVendorAnalysis(context, candidate, library)
   } catch (error: any) {
-    ElMessage.error(error?.message || '保存话术选择失败')
+    ElMessage.error(error?.message || '保存策略选择失败')
+  }
+}
+
+const buildStrategyReplyDraft = (candidate: VendorScriptCandidate) => {
+  const plan = vendorPlan.value
+  const base = candidate.content?.trim() || replyDraft.value.trim() || plan?.recommendedReply || ''
+  const bottomLines = plainList(plan?.bottomLines, []).slice(0, 3)
+  const concessionPath = plainList(plan?.concessionPath, []).slice(0, 2)
+  const mustNotCommit = plainList(candidate.must_not_commit, []).slice(0, 4)
+  const sections = [
+    base,
+    bottomLines.length ? `本轮乙方底线保持不变：${bottomLines.join('；')}。` : '',
+    concessionPath.length ? `可谈空间建议绑定交换条件：${concessionPath.join('；')}。` : '',
+    mustNotCommit.length ? `本轮不承诺：${mustNotCommit.join('；')}。` : ''
+  ]
+  return sections.filter(Boolean).join('\n\n')
+}
+
+const applyVendorStrategyToDraft = async (candidate: VendorScriptCandidate) => {
+  if (!ensureProject()) return
+  if (!vendorPlan.value) {
+    await selectVendorScript(candidate)
+    return
+  }
+  const editedReply = buildStrategyReplyDraft(candidate)
+  const style = scriptStylePayload(candidate)
+  appliedVendorStrategy.value = candidate
+  replyDraft.value = editedReply
+  vendorPlan.value = {
+    ...vendorPlan.value,
+    recommendedReply: editedReply,
+    raw: {
+      ...(vendorPlan.value.raw || {}),
+      recommended_reply: editedReply,
+      applied_strategy: candidate,
+      applied_strategy_style: style
+    }
+  }
+  try {
+    await addInterventionApi(selectedProjectId.value!, {
+      intervention_type: 'vendor_strategy_applied',
+      buyer_feedback: lastBuyerMessage.value?.content,
+      selected_strategy: strategyKey(candidate),
+      edited_reply: editedReply,
+      baseline_changes_json: {
+        selected_strategy: strategyKey(candidate),
+        applied_strategy: candidate,
+        applied_strategy_style: style,
+        selected_script: selectedVendorScript.value,
+        script_library: vendorScriptLibrary.value,
+        current_vendor_plan: vendorPlan.value,
+        conversation: conversationPayload()
+      }
+    })
+    ElMessage.success('已按所选策略改写乙方发言草稿')
+  } catch (error: any) {
+    ElMessage.error(error?.message || '保存策略应用失败')
+  }
+}
+
+const handleStrategyRecommendation = async (candidate: VendorScriptCandidate) => {
+  if (vendorPlan.value && !isRunning.value) {
+    await applyVendorStrategyToDraft(candidate)
+    return
+  }
+  if (!selectedVendorScript.value && !isRunning.value) {
+    await selectVendorScript(candidate)
   }
 }
 
@@ -870,7 +1152,7 @@ const runVendorAnalysis = async (revision = false) => {
 const requestVendorRevision = async () => {
   const instruction = userInstruction.value.trim()
   if (!instruction) {
-    ElMessage.warning('请先输入要调整的策略、底线或话术要求')
+    ElMessage.warning('请先输入要调整的策略、底线或发言要求')
     return
   }
   if (!ensureProject()) return
@@ -898,22 +1180,27 @@ const approveVendorReply = async () => {
     ElMessage.warning('请先确认乙方正式回复')
     return
   }
+  const finalStrategy = appliedVendorStrategy.value || selectedVendorScript.value
+  const finalStrategyKey = strategyKey(finalStrategy)
   try {
     await addInterventionApi(selectedProjectId.value!, {
       intervention_type: 'vendor_reply_approved',
       buyer_feedback: lastBuyerMessage.value?.content,
-      selected_strategy: 'approved_by_user',
+      selected_strategy: finalStrategyKey,
       edited_reply: text,
       baseline_changes_json: {
         user_instruction: userInstruction.value,
-        vendor_plan: vendorPlan.value
+        vendor_plan: vendorPlan.value,
+        selected_script: selectedVendorScript.value,
+        applied_strategy: appliedVendorStrategy.value,
+        final_strategy: finalStrategy
       }
     })
     await addRoundApi(selectedProjectId.value!, {
       pressure_type: buyerPlan.value?.pressureTypes?.[0] || 'initial_demand',
       buyer_action: lastBuyerMessage.value?.content,
       advisor_suggestion_json: vendorPlan.value?.raw || vendorPlan.value,
-      user_strategy: 'approved_by_user',
+      user_strategy: finalStrategyKey,
       external_reply: text,
       round_result: 'vendor_sent',
       risk_delta_json: {
@@ -927,7 +1214,7 @@ const approveVendorReply = async () => {
       camp: 'vendor',
       title: '乙方正式回复',
       content: text,
-      tags: ['用户批准', '正式发出'],
+      tags: ['用户批准', finalStrategy?.title || '正式发出'],
       status: 'vendor_sent'
     })
     phase.value = 'vendor_sent'
@@ -1303,7 +1590,18 @@ onMounted(loadWorkbenchData)
                 panel.isPrimary === 1 ? '主 Agent' : panel.advisorType || panel.nodeId || '子 Agent'
               }}</span>
             </div>
-            <p>{{ panel.content || shortJson(panel.output) || '等待输出...' }}</p>
+            <div v-if="panel.status === 'done' && panel.output" class="agent-structured">
+              <div
+                v-for="row in agentStructuredRows(panel)"
+                :key="`${panel.key}-${row.label}`"
+                class="structured-row"
+              >
+                <label>{{ row.label }}</label>
+                <span>{{ row.value }}</span>
+              </div>
+            </div>
+            <p v-else-if="panel.content">{{ panel.content }}</p>
+            <p v-else>等待输出...</p>
           </div>
         </div>
       </aside>
@@ -1341,18 +1639,91 @@ onMounted(loadWorkbenchData)
       <aside class="agent-panel panel">
         <div class="panel-head">
           <strong>乙方工作栏</strong>
-          <span>{{ isRunning ? '实时运行中' : '等待下一步' }}</span>
+          <span>{{
+            scriptLibraryLoading
+              ? '策略生成中'
+              : vendorScriptLibrary && !selectedVendorScript && !isRunning
+                ? '待选择策略'
+                : isRunning
+                  ? '实时运行中'
+                  : vendorPlan
+                    ? '结构化结果'
+                    : '等待下一步'
+          }}</span>
         </div>
         <div ref="agentStreamBoard" class="agent-list">
-          <div v-if="vendorPlan" class="decision-card vendor">
-            <div class="decision-title">
-              <strong>乙方主 Agent 清单</strong>
-              <span>待用户批准</span>
+          <div
+            v-if="scriptLibraryLoading || (vendorScriptLibrary && !selectedVendorScript && !isRunning)"
+            class="script-library inline"
+            v-loading="scriptLibraryLoading"
+          >
+            <div class="script-library-head">
+              <div>
+                <strong>乙方 Agent 策略推荐</strong>
+                <span>先选一条本轮沟通策略，再驱动乙方多 Agent 生成。</span>
+              </div>
+              <button
+                type="button"
+                :disabled="scriptLibraryLoading"
+                @click="regenerateVendorScriptLibrary"
+              >
+                换一批策略
+              </button>
             </div>
-            <ul>
-              <li v-for="item in vendorPlan.checklist" :key="item">{{ item }}</li>
-            </ul>
+            <div v-if="scriptLibraryError" class="script-warning">{{ scriptLibraryError }}</div>
+            <div class="script-card-list">
+              <article
+                v-for="candidate in vendorScriptLibrary?.candidates || []"
+                :key="candidate.id"
+                class="script-card"
+                :class="{ selected: selectedVendorScript?.id === candidate.id }"
+              >
+                <div class="script-card-top">
+                  <div>
+                    <strong>{{ candidate.title }}</strong>
+                    <span>{{ candidate.tone }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="primary"
+                    :disabled="scriptLibraryLoading || isRunning"
+                    @click="selectVendorScript(candidate)"
+                  >
+                    选策略并分析
+                  </button>
+                </div>
+                <p>{{ candidate.content }}</p>
+                <div class="script-meta">
+                  <span v-for="tag in candidate.tags" :key="`${candidate.id}-${tag}`">{{ tag }}</span>
+                </div>
+                <div class="script-detail">
+                  <label>策略指令</label>
+                  <span>{{ candidate.style_prompt }}</span>
+                </div>
+                <div class="script-detail">
+                  <label>不可承诺</label>
+                  <span>{{ candidate.must_not_commit?.join('；') || '暂无' }}</span>
+                </div>
+                <div class="script-note">
+                  <span>{{ candidate.fit_reason }}</span>
+                  <em>{{ candidate.risk_note }}</em>
+                </div>
+              </article>
+              <div
+                v-if="!scriptLibraryLoading && !(vendorScriptLibrary?.candidates || []).length"
+                class="empty-state"
+              >
+                暂无可选策略，点击“换一批策略”重试。
+              </div>
+            </div>
           </div>
+
+          <div v-if="selectedVendorScript && (isRunning || vendorAgentPanelList.length)" class="selected-script-card">
+            <span>已选策略</span>
+            <strong>{{ selectedVendorScript.title }} / {{ selectedVendorScript.tone }}</strong>
+            <p>{{ selectedVendorScript.style_prompt }}</p>
+          </div>
+
           <div
             v-for="panel in vendorAgentPanelList"
             :key="panel.key"
@@ -1365,10 +1736,57 @@ onMounted(loadWorkbenchData)
                 panel.isPrimary === 1 ? '主 Agent' : panel.advisorType || panel.nodeId || '子 Agent'
               }}</span>
             </div>
-            <p>{{ panel.content || shortJson(panel.output) || '等待输出...' }}</p>
+            <div v-if="panel.status === 'done' && panel.output" class="agent-structured">
+              <div
+                v-for="row in agentStructuredRows(panel)"
+                :key="`${panel.key}-${row.label}`"
+                class="structured-row"
+              >
+                <label>{{ row.label }}</label>
+                <span>{{ row.value }}</span>
+              </div>
+            </div>
+            <p v-else-if="panel.content">{{ panel.content }}</p>
+            <p v-else>等待输出...</p>
           </div>
-          <div v-if="!vendorAgentPanelList.length && !vendorPlan" class="empty-state">
-            点击“开始乙方分析”后，这里会展示子 Agent 分析流和主 Agent 拍板结果。
+
+          <div v-if="vendorPlan" class="vendor-structured-result">
+            <div class="decision-card vendor">
+              <div class="decision-title">
+                <strong>乙方主 Agent 清单</strong>
+                <span>待用户批准</span>
+              </div>
+              <ul>
+                <li v-for="item in vendorPlan.checklist" :key="item">{{ item }}</li>
+              </ul>
+            </div>
+            <div class="structured-section">
+              <strong>底线</strong>
+              <span v-for="item in vendorPlan.bottomLines" :key="item">{{ item }}</span>
+            </div>
+            <div class="structured-section">
+              <strong>让步路径</strong>
+              <span v-for="item in vendorPlan.concessionPath" :key="item">{{ item }}</span>
+            </div>
+            <div class="structured-section danger">
+              <strong>风险红线</strong>
+              <span v-for="item in vendorPlan.riskRedlines" :key="item">{{ item }}</span>
+            </div>
+            <div class="structured-section reply">
+              <strong>对外回复草稿</strong>
+              <p>{{ vendorPlan.recommendedReply }}</p>
+            </div>
+          </div>
+          <div
+            v-if="
+              !scriptLibraryLoading &&
+              !vendorScriptLibrary &&
+              !vendorAgentPanelList.length &&
+              !vendorPlan
+            "
+            class="empty-state"
+          >
+            点击“开始乙方分析”后，这里会先展示策略推荐，再展示多 Agent 输出和结构化结果。
           </div>
         </div>
       </aside>
@@ -1409,6 +1827,37 @@ onMounted(loadWorkbenchData)
               >
                 乙方终止谈判
               </button>
+              <div class="aux-model-picker">
+                <span>辅助模型</span>
+                <ElSelect
+                  v-model="selectedWorkbenchModelParamId"
+                  size="small"
+                  filterable
+                  :disabled="isRunning || scriptLibraryLoading"
+                  placeholder="跟随乙方主 Agent"
+                >
+                  <ElOption
+                    :label="`跟随乙方主 Agent · ${defaultWorkbenchModelLabel}`"
+                    value="follow"
+                  >
+                    <div class="aux-model-option">
+                      <strong>跟随乙方主 Agent</strong>
+                      <em>{{ defaultWorkbenchModelLabel }}</em>
+                    </div>
+                  </ElOption>
+                  <ElOption
+                    v-for="option in workbenchModelOptions"
+                    :key="option.id"
+                    :label="option.label"
+                    :value="option.id"
+                  >
+                    <div class="aux-model-option">
+                      <strong>{{ option.label }}</strong>
+                      <em>{{ option.hint }}</em>
+                    </div>
+                  </ElOption>
+                </ElSelect>
+              </div>
             </div>
           </div>
           <div class="approval-right">
@@ -1434,52 +1883,20 @@ onMounted(loadWorkbenchData)
         </div>
       </section>
 
-      <section class="trace-panel panel">
+      <section class="trace-panel strategy-panel panel">
         <div class="panel-head">
-          <strong>运行事件</strong>
-          <span>RAG / MCP / Skill / Schema / Token</span>
+          <strong>策略推荐</strong>
+          <span>{{ strategyPanelStatus }}</span>
         </div>
-        <div class="trace-list">
-          <div
-            v-for="event in traceItems"
-            :key="`${event.sequence}-${event.type}-${event.node_id}`"
-            class="trace-item"
-          >
-            <strong>{{ traceTitle(event) }}</strong>
-            <span>{{
-              event.content || event.message || event.pressure_level || event.buyer_stance || ''
-            }}</span>
-          </div>
-          <div v-if="!traceItems.length" class="empty-state">暂无运行事件。</div>
-        </div>
-      </section>
-    </main>
-
-    <ElDialog
-      v-model="scriptLibraryVisible"
-      title="乙方 Agent 话术库"
-      width="860px"
-      align-center
-      :close-on-click-modal="!scriptLibraryLoading"
-      :close-on-press-escape="!scriptLibraryLoading"
-    >
-      <div class="script-library" v-loading="scriptLibraryLoading">
-        <div class="script-library-head">
-          <div>
-            <strong>先筛一条本轮沟通口径</strong>
-            <span>选中的风格会驱动乙方子 Agent 和主 Agent 生成，不会直接作为最终回复发出。</span>
-          </div>
-          <button type="button" :disabled="scriptLibraryLoading" @click="regenerateVendorScriptLibrary">
-            换一批
-          </button>
-        </div>
-
-        <div class="script-card-list">
+        <div class="trace-list strategy-list">
           <article
-            v-for="candidate in vendorScriptLibrary?.candidates || []"
-            :key="candidate.id"
-            class="script-card"
-            :class="{ selected: selectedVendorScript?.id === candidate.id }"
+            v-for="candidate in vendorStrategyRecommendations"
+            :key="`strategy-${candidate.id}`"
+            class="script-card strategy-card"
+            :class="{
+              selected: selectedVendorScript?.id === candidate.id,
+              applied: appliedVendorStrategy?.id === candidate.id
+            }"
           >
             <div class="script-card-top">
               <div>
@@ -1489,38 +1906,30 @@ onMounted(loadWorkbenchData)
               <button
                 type="button"
                 class="primary"
-                :disabled="scriptLibraryLoading || isRunning"
-                @click="selectVendorScript(candidate)"
+                :disabled="isRunning || scriptLibraryLoading || Boolean(selectedVendorScript && !vendorPlan)"
+                @click="handleStrategyRecommendation(candidate)"
               >
-                选用此风格
+                {{ vendorPlan ? '应用到发言' : selectedVendorScript?.id === candidate.id ? '已选' : '选用并分析' }}
               </button>
             </div>
-            <p>{{ candidate.content }}</p>
+            <p>{{ candidate.fit_reason || candidate.content }}</p>
             <div class="script-meta">
-              <span v-for="tag in candidate.tags" :key="`${candidate.id}-${tag}`">{{ tag }}</span>
-            </div>
-            <div class="script-detail">
-              <label>风格指令</label>
-              <span>{{ candidate.style_prompt }}</span>
+              <span v-for="tag in candidate.tags" :key="`strategy-${candidate.id}-${tag}`">{{ tag }}</span>
             </div>
             <div class="script-detail">
               <label>不可承诺</label>
               <span>{{ candidate.must_not_commit?.join('；') || '暂无' }}</span>
             </div>
-            <div class="script-note">
-              <span>{{ candidate.fit_reason }}</span>
-              <em>{{ candidate.risk_note }}</em>
-            </div>
           </article>
-          <div
-            v-if="!scriptLibraryLoading && !(vendorScriptLibrary?.candidates || []).length"
-            class="empty-state"
-          >
-            暂无可选话术，点击“换一批”重试。
+          <div v-if="appliedVendorStrategy && vendorPlan" class="strategy-applied-note">
+            已按「{{ appliedVendorStrategy.title }}」改写右侧乙方发言草稿，仍可继续手动编辑后批准发出。
+          </div>
+          <div v-if="!vendorStrategyRecommendations.length" class="empty-state">
+            点击“开始乙方分析”后生成本轮策略推荐。
           </div>
         </div>
-      </div>
-    </ElDialog>
+      </section>
+    </main>
 
     <ElDialog v-model="archiveVisible" title="谈判存档" width="760px" align-center>
       <div class="archive-dialog" v-loading="archiveLoading">
@@ -1561,10 +1970,11 @@ onMounted(loadWorkbenchData)
 <style scoped lang="less">
 .workbench-page {
   --bg: var(--dw-page-bg);
-  --card: var(--dw-card-bg);
-  --card-soft: rgba(var(--dw-star-blue-rgb), 0.68);
-  --card-strong: rgba(var(--dw-star-blue-rgb), 0.82);
-  --line: var(--dw-border);
+  --card: rgba(13, 8, 38, 0.78);
+  --card-soft: rgba(44, 22, 88, 0.5);
+  --card-strong: rgba(18, 10, 50, 0.88);
+  --line: rgba(var(--dw-electric-purple-rgb), 0.32);
+  --line-hot: rgba(var(--dw-laser-pink-rgb), 0.72);
   --text: var(--dw-text-main);
   --muted: var(--dw-text-muted);
   --blue: var(--dw-accent-blue);
@@ -1577,49 +1987,32 @@ onMounted(loadWorkbenchData)
   --orange-soft: rgba(255, 196, 0, 0.12);
   --purple: var(--dw-purple);
   --purple-soft: rgba(var(--dw-electric-purple-rgb), 0.14);
+  --neon-border: 0 0 0 1px rgba(var(--dw-laser-pink-rgb), 0.36), 0 0 18px rgba(var(--dw-electric-purple-rgb), 0.38), inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.12);
+  --neon-border-strong: 0 0 0 1px rgba(var(--dw-laser-pink-rgb), 0.78), 0 0 28px rgba(var(--dw-electric-purple-rgb), 0.5), inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.16);
   display: flex;
   flex-direction: column;
   flex: 1;
   height: 100vh;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
   background:
-    radial-gradient(ellipse 62% 48% at 50% 0%, rgba(var(--dw-electric-purple-rgb), 0.2), transparent 58%),
-    radial-gradient(ellipse 42% 40% at 96% 100%, rgba(var(--dw-cyber-cyan-rgb), 0.1), transparent 60%),
-    linear-gradient(160deg, var(--dw-space-purple) 0%, rgba(var(--dw-star-blue-rgb), 0.86) 52%, var(--dw-star-blue) 100%);
+    linear-gradient(180deg, rgba(var(--dw-electric-purple-rgb), 0.2) 0%, transparent 28%),
+    linear-gradient(160deg, #0d0627 0%, rgba(var(--dw-star-blue-rgb), 0.94) 48%, #070514 100%);
 }
 .bg-circuit {
   display: none;
 }
 .bg-vortex {
-  position: fixed;
-  width: 600px;
-  height: 600px;
-  left: 50%;
-  top: 40%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.08;
-  background: radial-gradient(circle, rgba(var(--dw-electric-purple-rgb), 0.34) 0%, transparent 70%);
-  filter: blur(60px);
+  display: none;
 }
 .star-dust {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.48;
-  background-image: radial-gradient(rgba(var(--dw-aurora-white-rgb), 0.15) 1px, transparent 1px);
-  background-size: 24px 24px;
+  display: none;
 }
 .lens-flare {
-  position: fixed;
-  pointer-events: none;
-  z-index: 0;
-  filter: blur(1px);
+  display: none;
 }
 .lens-flare--h {
   display: none;
@@ -1628,11 +2021,7 @@ onMounted(loadWorkbenchData)
   display: none;
 }
 .ambient {
-  position: fixed;
-  border-radius: 50%;
-  filter: blur(100px);
-  pointer-events: none;
-  z-index: 0;
+  display: none;
 }
 .ambient-a {
   width: 400px;
@@ -1654,14 +2043,83 @@ onMounted(loadWorkbenchData)
   box-sizing: border-box;
 }
 
+.workbench-page :is(.workbench-header, .status-block, .config-bar, .health-row, .workbench-main, .panel, .panel-head, .conversation-list, .agent-list, .trace-list, .buyer-work-body, .approval-grid, .approval-left, .approval-right, .button-row, .agent-card, .message-card, .script-card, .decision-card, .structured-section, .archive-dialog, .archive-list) {
+  min-width: 0;
+}
+
+.workbench-page :is(.workbench-main, .panel, .conversation-list, .agent-list, .trace-list, .buyer-work-body, .approval-grid, .approval-left, .approval-right, .agent-card, .agent-structured, .archive-dialog, .archive-list) {
+  min-height: 0;
+}
+
+.conversation-list,
+.agent-list,
+.trace-list,
+.buyer-work-body,
+.agent-card > p,
+.agent-structured,
+.archive-list,
+.script-card,
+.script-card p,
+textarea {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--dw-laser-pink-rgb), 0.62) rgba(var(--dw-space-purple-rgb), 0.36);
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.conversation-list::-webkit-scrollbar,
+.agent-list::-webkit-scrollbar,
+.trace-list::-webkit-scrollbar,
+.buyer-work-body::-webkit-scrollbar,
+.agent-card > p::-webkit-scrollbar,
+.agent-structured::-webkit-scrollbar,
+.archive-list::-webkit-scrollbar,
+.script-card::-webkit-scrollbar,
+.script-card p::-webkit-scrollbar,
+textarea::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.conversation-list::-webkit-scrollbar-track,
+.agent-list::-webkit-scrollbar-track,
+.trace-list::-webkit-scrollbar-track,
+.buyer-work-body::-webkit-scrollbar-track,
+.agent-card > p::-webkit-scrollbar-track,
+.agent-structured::-webkit-scrollbar-track,
+.archive-list::-webkit-scrollbar-track,
+.script-card::-webkit-scrollbar-track,
+.script-card p::-webkit-scrollbar-track,
+textarea::-webkit-scrollbar-track {
+  background: rgba(var(--dw-space-purple-rgb), 0.34);
+  border-radius: 999px;
+}
+
+.conversation-list::-webkit-scrollbar-thumb,
+.agent-list::-webkit-scrollbar-thumb,
+.trace-list::-webkit-scrollbar-thumb,
+.buyer-work-body::-webkit-scrollbar-thumb,
+.agent-card > p::-webkit-scrollbar-thumb,
+.agent-structured::-webkit-scrollbar-thumb,
+.archive-list::-webkit-scrollbar-thumb,
+.script-card::-webkit-scrollbar-thumb,
+.script-card p::-webkit-scrollbar-thumb,
+textarea::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(var(--dw-space-purple-rgb), 0.34);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(var(--dw-laser-pink-rgb), 0.82), rgba(var(--dw-electric-purple-rgb), 0.72));
+}
+
 button {
-  height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--card-soft);
+  height: 32px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.4);
+  border-radius: 999px;
+  background: rgba(var(--dw-space-purple-rgb), 0.58);
   color: var(--text);
-  padding: 0 12px;
+  padding: 0 14px;
   font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease,
     box-shadow 0.18s ease;
@@ -1680,16 +2138,19 @@ button:disabled {
 }
 
 button.primary {
-  border-color: transparent;
-  background: var(--dw-gradient-brand);
+  border-color: rgba(var(--dw-laser-pink-rgb), 0.68);
+  background:
+    linear-gradient(180deg, rgba(var(--dw-aurora-white-rgb), 0.18), transparent 44%),
+    var(--dw-gradient-brand);
   color: #fff;
-  box-shadow: var(--dw-glow-purple);
+  box-shadow: 0 0 16px rgba(var(--dw-laser-pink-rgb), 0.48), inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.2);
 }
 
 button.green {
-  border-color: var(--green);
-  background: var(--green);
-  color: #fff;
+  border-color: rgba(255, 196, 0, 0.78);
+  background: linear-gradient(180deg, #ffd95a, #c98518);
+  color: #241200;
+  box-shadow: 0 0 16px rgba(255, 196, 0, 0.34);
 }
 
 button.danger {
@@ -1705,39 +2166,68 @@ button.danger-lite {
 }
 
 .workbench-header {
-  flex: 0 0 54px;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 68px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--line);
-  background: rgba(var(--dw-star-blue-rgb), 0.78);
-  box-shadow:
-    inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.14),
-    0 8px 24px rgba(23, 6, 52, 0.2);
+  gap: 16px;
+  padding: 10px 18px 8px;
+  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.2);
+  background: linear-gradient(180deg, rgba(17, 7, 46, 0.98), rgba(13, 6, 31, 0.84));
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.24);
 }
 
 .title-block {
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  column-gap: 12px;
+  align-items: center;
   min-width: 0;
 }
 
+.title-block::before {
+  content: 'DW';
+  grid-row: 1 / span 3;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(var(--dw-laser-pink-rgb), 0.6);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(var(--dw-aurora-white-rgb), 0.18), transparent 45%),
+    linear-gradient(135deg, rgba(var(--dw-laser-pink-rgb), 0.88), rgba(var(--dw-electric-purple-rgb), 0.58));
+  box-shadow: 0 0 22px rgba(var(--dw-laser-pink-rgb), 0.5);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 950;
+}
+
 .eyebrow {
-  color: var(--blue);
+  grid-column: 2;
+  color: rgba(var(--dw-aurora-white-rgb), 0.56);
   font-size: 11px;
   font-weight: 800;
 }
 
 h1 {
+  grid-column: 2;
   margin: 1px 0 2px;
-  font-size: 18px;
+  font-size: 19px;
   line-height: 1.2;
+  letter-spacing: 0;
 }
 
 .title-block p {
+  grid-column: 2;
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1754,6 +2244,7 @@ h1 {
 .status-block {
   justify-content: flex-end;
   flex-wrap: nowrap;
+  overflow: hidden;
 }
 
 .status-block button {
@@ -1763,11 +2254,12 @@ h1 {
 .status-pill {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  border-radius: var(--dw-radius-sm);
-  padding: 0 8px;
-  background: var(--blue-soft);
-  color: var(--blue);
+  min-height: 28px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.42);
+  border-radius: 999px;
+  padding: 0 12px;
+  background: rgba(var(--dw-space-purple-rgb), 0.56);
+  color: var(--dw-text-sub);
   font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
@@ -1799,14 +2291,16 @@ h1 {
 }
 
 .config-bar {
-  flex: 0 0 58px;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 54px;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: minmax(180px, 1.05fr) repeat(3, minmax(150px, 0.95fr)) auto;
   gap: 8px;
   align-items: center;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
-  background: rgba(var(--dw-star-blue-rgb), 0.72);
+  padding: 6px 16px;
+  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.18);
+  background: rgba(11, 5, 28, 0.68);
 }
 
 .config-field {
@@ -1827,10 +2321,14 @@ h1 {
 }
 
 .config-field :deep(.el-select__wrapper) {
-  height: 30px;
-  min-height: 30px;
+  height: 28px;
+  min-height: 28px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
+  border-radius: 999px;
   overflow: hidden;
   align-items: center;
+  background: rgba(var(--dw-space-purple-rgb), 0.5);
+  box-shadow: none;
 }
 
 .config-field :deep(.el-select__selection) {
@@ -1866,26 +2364,31 @@ h1 {
 }
 
 .health-row {
-  flex: 0 0 30px;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 34px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 3px 10px;
-  border-bottom: 1px solid var(--line);
-  background: rgba(var(--dw-star-blue-rgb), 0.62);
+  padding: 3px 16px 6px;
+  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.18);
+  background: rgba(8, 4, 22, 0.76);
 }
 
 .health-card {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 24px;
-  border: 1px solid rgba(var(--dw-neon-cyan-rgb), 0.34);
-  border-radius: 6px;
-  background: var(--green-soft);
-  padding: 0 10px;
+  height: 26px;
+  max-width: 210px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.36);
+  border-radius: 999px;
+  background: rgba(var(--dw-space-purple-rgb), 0.54);
+  padding: 0 11px;
   color: var(--dw-neon-cyan);
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .health-card.danger {
@@ -1895,6 +2398,7 @@ h1 {
 }
 
 .phase-hint {
+  flex: 1;
   min-width: 0;
   color: var(--muted);
   font-size: 12px;
@@ -1907,43 +2411,58 @@ h1 {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 340px);
-  grid-template-rows: minmax(0, 1fr) 210px;
-  gap: 8px;
-  padding: 8px;
+  grid-template-columns: minmax(250px, 0.76fr) minmax(460px, 1.9fr) minmax(300px, 0.96fr);
+  grid-template-rows: minmax(320px, 1fr) 224px;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  overflow: hidden;
 }
 
 .panel {
+  position: relative;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  box-shadow: var(--dw-shadow-card);
+  border: 1px solid rgba(var(--dw-laser-pink-rgb), 0.42);
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgba(var(--dw-electric-purple-rgb), 0.12), transparent 30%),
+    rgba(10, 5, 30, 0.84);
+  box-shadow: var(--neon-border);
   backdrop-filter: var(--dw-glass-blur);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
+.panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(var(--dw-aurora-white-rgb), 0.08), transparent 26%);
+}
+
 .panel:hover {
-  border-color: var(--dw-border-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.14),
-    0 16px 38px rgba(23, 6, 52, 0.26),
-    0 0 20px rgba(var(--dw-laser-pink-rgb), 0.16);
+  border-color: var(--line-hot);
+  box-shadow: var(--neon-border-strong);
 }
 
 .panel-head {
-  height: 40px;
+  position: relative;
+  z-index: 1;
+  height: 48px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid var(--line);
-  padding: 0 10px;
+  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.24);
+  padding: 0 16px;
 }
 
 .panel-head strong {
-  font-size: 14px;
+  color: var(--dw-aurora-white);
+  font-size: 15px;
+  font-weight: 900;
 }
 
 .panel-head span {
@@ -1979,24 +2498,30 @@ h1 {
 .conversation-list,
 .agent-list,
 .trace-list {
-  height: calc(100% - 40px);
+  position: relative;
+  z-index: 1;
+  height: calc(100% - 48px);
   overflow: auto;
-  padding: 10px;
+  padding: 14px 16px;
 }
 
 .buyer-work-body {
-  height: calc(100% - 40px);
+  position: relative;
+  z-index: 1;
+  height: calc(100% - 48px);
   overflow: auto;
-  padding: 10px;
+  padding: 14px;
 }
 
 .buyer-demand-card {
-  border: 1px solid rgba(var(--dw-alert-red-rgb), 0.34);
-  border-left: 5px solid var(--red);
-  border-radius: 8px;
-  background: rgba(var(--dw-alert-red-rgb), 0.08);
-  padding: 12px;
-  margin-bottom: 10px;
+  border: 1px solid rgba(var(--dw-laser-pink-rgb), 0.38);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(var(--dw-electric-purple-rgb), 0.16), transparent 56%),
+    rgba(var(--dw-space-purple-rgb), 0.54);
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.1);
 }
 
 .buyer-demand-card span,
@@ -2016,9 +2541,9 @@ h1 {
 }
 
 .buyer-work-item {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card-soft);
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.24);
+  border-radius: 12px;
+  background: rgba(var(--dw-space-purple-rgb), 0.32);
   padding: 10px;
   margin-bottom: 8px;
 }
@@ -2036,9 +2561,9 @@ h1 {
 }
 
 .buyer-angle {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card-soft);
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.2);
+  border-radius: 12px;
+  background: rgba(var(--dw-space-purple-rgb), 0.24);
   padding: 10px;
   margin-bottom: 8px;
 }
@@ -2055,7 +2580,7 @@ h1 {
 }
 
 .buyer-angle-head span {
-  color: var(--red);
+  color: var(--dw-gold);
   font-size: 12px;
   font-weight: 900;
 }
@@ -2072,7 +2597,8 @@ h1 {
   display: block;
   height: 100%;
   border-radius: var(--dw-radius-sm);
-  background: linear-gradient(90deg, var(--red), var(--orange));
+  background: linear-gradient(90deg, rgba(var(--dw-laser-pink-rgb), 0.88), var(--orange));
+  box-shadow: 0 0 12px rgba(var(--dw-laser-pink-rgb), 0.5);
 }
 
 .buyer-angle p {
@@ -2083,33 +2609,33 @@ h1 {
 }
 
 .conversation-list {
-  background: linear-gradient(
-      90deg,
-      rgba(var(--dw-alert-red-rgb), 0.055) 0 49.8%,
-      rgba(var(--dw-cyber-cyan-rgb), 0.075) 49.8% 100%
-    ),
-    rgba(var(--dw-star-blue-rgb), 0.7);
+  background:
+    linear-gradient(90deg, rgba(var(--dw-alert-red-rgb), 0.045) 0 49.8%, rgba(var(--dw-laser-pink-rgb), 0.08) 49.8% 50.2%, rgba(var(--dw-cyber-cyan-rgb), 0.06) 50.2% 100%),
+    rgba(var(--dw-star-blue-rgb), 0.46);
 }
 
 .message-card {
-  width: min(72%, 620px);
-  margin-bottom: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card-strong);
-  padding: 13px;
+  width: min(76%, 680px);
+  margin-bottom: 16px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(var(--dw-aurora-white-rgb), 0.05), transparent 34%),
+    rgba(var(--dw-star-blue-rgb), 0.7);
+  padding: 14px;
+  box-shadow: inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.08);
 }
 
 .message-card.buyer {
   margin-right: auto;
-  border-color: rgba(var(--dw-alert-red-rgb), 0.34);
-  border-left: 5px solid var(--red);
+  border-color: rgba(var(--dw-alert-red-rgb), 0.36);
+  box-shadow: inset 4px 0 0 rgba(var(--dw-alert-red-rgb), 0.76), 0 0 18px rgba(var(--dw-alert-red-rgb), 0.1);
 }
 
 .message-card.vendor {
   margin-left: auto;
-  border-color: rgba(var(--dw-cyber-cyan-rgb), 0.42);
-  border-left: 5px solid var(--blue);
+  border-color: rgba(var(--dw-laser-pink-rgb), 0.58);
+  box-shadow: inset 4px 0 0 rgba(var(--dw-laser-pink-rgb), 0.8), 0 0 22px rgba(var(--dw-electric-purple-rgb), 0.28);
 }
 
 .message-meta {
@@ -2125,8 +2651,9 @@ h1 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  background: var(--blue-soft);
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.42);
+  border-radius: 50%;
+  background: rgba(var(--dw-electric-purple-rgb), 0.18);
   color: var(--blue);
   font-weight: 900;
 }
@@ -2167,28 +2694,30 @@ h1 {
 }
 
 .tags span {
-  border-radius: var(--dw-radius-sm);
+  border-radius: 999px;
   background: var(--card-soft);
   color: var(--muted);
-  padding: 4px 8px;
+  padding: 4px 9px;
   font-size: 11px;
   font-weight: 600;
-  border: 1px solid var(--line);
-  background: rgba(var(--dw-electric-purple-rgb), 0.08);
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.28);
+  background: rgba(var(--dw-electric-purple-rgb), 0.12);
   color: var(--muted);
 }
 
 .decision-card,
 .agent-card {
-  margin-bottom: 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card-strong);
-  padding: 10px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.28);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(var(--dw-aurora-white-rgb), 0.04), transparent 36%),
+    rgba(var(--dw-space-purple-rgb), 0.44);
+  padding: 11px;
 }
 
 .agent-card {
-  height: 142px;
+  height: 148px;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2198,16 +2727,17 @@ h1 {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  border-radius: 6px;
-  background: rgba(var(--dw-space-purple-rgb), 0.62);
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.18);
+  border-radius: 10px;
+  background: rgba(6, 3, 18, 0.42);
   padding: 8px;
   font-size: 12px;
   line-height: 1.55;
 }
 
 .decision-card.vendor {
-  border-color: rgba(var(--dw-cyber-cyan-rgb), 0.42);
-  background: rgba(var(--dw-cyber-cyan-rgb), 0.08);
+  border-color: rgba(var(--dw-laser-pink-rgb), 0.44);
+  background: rgba(var(--dw-electric-purple-rgb), 0.12);
 }
 
 .decision-card.buyer {
@@ -2227,7 +2757,7 @@ h1 {
 
 .decision-title span,
 .agent-card-head span {
-  border-radius: var(--dw-radius-sm);
+  border-radius: 999px;
   background: var(--card-soft);
   color: var(--muted);
   padding: 3px 7px;
@@ -2236,6 +2766,7 @@ h1 {
 }
 
 .agent-card-head span.primary {
+  border: 1px solid rgba(255, 196, 0, 0.36);
   background: var(--orange-soft);
   color: var(--orange);
 }
@@ -2255,23 +2786,28 @@ h1 {
 }
 
 .agent-card.vendor {
-  border-left: 4px solid var(--blue);
+  border-color: rgba(var(--dw-laser-pink-rgb), 0.34);
+  box-shadow: inset 3px 0 0 rgba(var(--dw-laser-pink-rgb), 0.7);
 }
 
 .agent-card.buyer {
-  border-left: 4px solid var(--red);
+  border-color: rgba(var(--dw-alert-red-rgb), 0.34);
+  box-shadow: inset 3px 0 0 rgba(var(--dw-alert-red-rgb), 0.68);
 }
 
 .agent-card.system {
-  border-left: 4px solid var(--purple);
+  box-shadow: inset 3px 0 0 var(--purple);
 }
 
 .approval-grid {
+  position: relative;
+  z-index: 1;
   height: calc(100% - 48px);
+  min-height: 0;
   display: grid;
-  grid-template-columns: 0.9fr 1.1fr;
-  gap: 12px;
-  padding: 12px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 0;
+  padding: 0;
 }
 
 .approval-left,
@@ -2279,41 +2815,111 @@ h1 {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  padding: 14px 16px;
+}
+
+.approval-left {
+  border-right: 1px solid rgba(var(--dw-electric-purple-rgb), 0.22);
 }
 
 textarea {
   flex: 1;
-  min-height: 94px;
+  min-height: 0;
   resize: none;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
+  border-radius: 12px;
   outline: none;
-  padding: 10px;
+  padding: 12px;
   color: var(--text);
-  background: rgba(var(--dw-star-blue-rgb), 0.72);
+  background: rgba(8, 4, 24, 0.66);
   font: inherit;
   font-size: 13px;
   line-height: 1.55;
+  overflow: auto;
 }
 
 textarea:focus {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px rgba(var(--dw-cyber-cyan-rgb), 0.14);
+  border-color: rgba(var(--dw-laser-pink-rgb), 0.62);
+  box-shadow: 0 0 0 3px rgba(var(--dw-electric-purple-rgb), 0.2), 0 0 18px rgba(var(--dw-laser-pink-rgb), 0.2);
 }
 
 .button-row {
   margin-top: 10px;
+  min-height: 32px;
 }
 
 .button-row.right {
   justify-content: flex-end;
 }
 
+.aux-model-picker {
+  flex: 1 1 230px;
+  min-width: 230px;
+  max-width: 390px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  margin-left: 4px;
+}
+
+.aux-model-picker span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.aux-model-picker :deep(.el-select) {
+  width: 100%;
+}
+
+.aux-model-picker :deep(.el-select__wrapper) {
+  min-height: 30px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
+  border-radius: 999px;
+  background: rgba(var(--dw-space-purple-rgb), 0.48);
+  box-shadow: none;
+}
+
+.aux-model-picker :deep(.el-select__placeholder),
+.aux-model-picker :deep(.el-select__selected-item) {
+  color: var(--dw-text-sub);
+  font-size: 12px;
+}
+
+.aux-model-option {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aux-model-option strong,
+.aux-model-option em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aux-model-option strong {
+  color: var(--dw-text-main);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.aux-model-option em {
+  color: var(--dw-text-muted);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.2;
+}
+
 .trace-item {
   display: grid;
-  grid-template-columns: 170px 1fr;
+  grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1.2fr);
   gap: 8px;
-  border-bottom: 1px solid var(--dw-divider);
+  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.18);
   padding: 8px 0;
   font-size: 12px;
 }
@@ -2330,48 +2936,85 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.strategy-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+}
+
+.strategy-card {
+  max-height: 172px;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.strategy-card.applied {
+  border-color: rgba(255, 196, 0, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.16),
+    0 0 18px rgba(255, 196, 0, 0.16);
+}
+
+.strategy-card .script-card-top {
+  align-items: center;
+}
+
+.strategy-card .script-card-top button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.strategy-card p,
+.strategy-card .script-detail span {
+  font-size: 12px;
+  line-height: 1.48;
+}
+
+.strategy-card .script-meta span {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.strategy-applied-note {
+  border: 1px solid rgba(255, 196, 0, 0.38);
+  border-radius: 10px;
+  background: rgba(255, 196, 0, 0.1);
+  color: var(--dw-gold);
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .empty-state {
-  min-height: 120px;
+  min-height: 116px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed var(--line);
-  border-radius: 8px;
-  background: rgba(var(--dw-star-blue-rgb), 0.62);
+  border: 1px dashed rgba(var(--dw-electric-purple-rgb), 0.36);
+  border-radius: 14px;
+  background: rgba(var(--dw-space-purple-rgb), 0.28);
   color: var(--muted);
   font-size: 13px;
   text-align: center;
   padding: 16px;
 }
 
-:global(.script-library-dialog.el-dialog),
-:global(.script-library-dialog .el-dialog) {
-  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
-  background: rgba(11, 6, 32, 0.96);
-  box-shadow:
-    0 0 0 1px rgba(var(--dw-aurora-white-rgb), 0.08),
-    0 24px 70px rgba(0, 0, 0, 0.44),
-    0 0 34px rgba(var(--dw-electric-purple-rgb), 0.28);
-}
-
-:global(.script-library-dialog .el-dialog__title),
-:global(.script-library-dialog.el-dialog .el-dialog__title) {
-  color: var(--dw-aurora-white);
-  font-weight: 900;
-}
-
-:global(.script-library-dialog .el-dialog__body),
-:global(.script-library-dialog.el-dialog .el-dialog__body) {
-  padding-top: 8px;
-}
-
 .script-library {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 72vh;
-  min-height: 280px;
+  min-height: 0;
   color: var(--text);
+}
+
+.script-library.inline {
+  min-height: 0;
+  margin-bottom: 10px;
 }
 
 .script-library-head {
@@ -2379,7 +3022,7 @@ textarea:focus {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.22);
+  border-bottom: 1px solid rgba(var(--dw-electric-purple-rgb), 0.24);
   padding-bottom: 10px;
 }
 
@@ -2406,24 +3049,36 @@ textarea:focus {
 
 .script-card-list {
   min-height: 0;
-  overflow: auto;
+  overflow: visible;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: 1fr;
+  gap: 12px;
   padding-right: 2px;
+}
+
+.script-warning {
+  border: 1px solid var(--dw-gold);
+  border-radius: 8px;
+  background: rgba(255, 196, 0, 0.1);
+  color: var(--dw-gold);
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .script-card {
   min-width: 0;
+  max-height: 380px;
+  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.28);
-  border-radius: 8px;
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
+  border-radius: 14px;
   background:
     linear-gradient(180deg, rgba(var(--dw-electric-purple-rgb), 0.14), transparent 42%),
     rgba(var(--dw-star-blue-rgb), 0.72);
-  padding: 12px;
+  padding: 13px;
   box-shadow: inset 0 1px 0 rgba(var(--dw-aurora-white-rgb), 0.1);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
@@ -2473,7 +3128,6 @@ textarea:focus {
 }
 
 .script-card p {
-  min-height: 96px;
   margin: 0;
   color: var(--dw-text-sub);
   font-size: 13px;
@@ -2489,7 +3143,7 @@ textarea:focus {
 
 .script-meta span {
   border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.34);
-  border-radius: 6px;
+  border-radius: 999px;
   background: rgba(var(--dw-electric-purple-rgb), 0.12);
   padding: 3px 7px;
   color: var(--dw-text-sub);
@@ -2533,6 +3187,104 @@ textarea:focus {
 .script-note em {
   color: var(--dw-gold);
   font-style: normal;
+}
+
+.selected-script-card,
+.structured-section,
+.agent-structured {
+  border: 1px solid rgba(var(--dw-electric-purple-rgb), 0.24);
+  border-radius: 12px;
+  background: rgba(var(--dw-space-purple-rgb), 0.46);
+}
+
+.selected-script-card {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 10px;
+}
+
+.selected-script-card span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.selected-script-card strong {
+  color: var(--dw-gold);
+  font-size: 13px;
+}
+
+.selected-script-card p {
+  margin: 0;
+  color: var(--dw-text-sub);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-structured {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 8px;
+}
+
+.structured-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 7px;
+  color: var(--dw-text-sub);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.structured-row label {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.structured-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vendor-structured-result {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+}
+
+.structured-section {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+}
+
+.structured-section strong {
+  color: var(--dw-aurora-white);
+  font-size: 13px;
+}
+
+.structured-section span,
+.structured-section p {
+  margin: 0;
+  color: var(--dw-text-sub);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.structured-section.danger {
+  border-color: rgba(var(--dw-alert-red-rgb), 0.32);
+  background: rgba(var(--dw-alert-red-rgb), 0.08);
+}
+
+.structured-section.reply {
+  border-color: rgba(var(--dw-cyber-cyan-rgb), 0.34);
+  background: rgba(var(--dw-cyber-cyan-rgb), 0.08);
 }
 
 .archive-dialog {
@@ -2620,13 +3372,47 @@ textarea:focus {
   white-space: pre-wrap;
 }
 
-@media (max-width: 1180px) {
-  .script-card-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 760px) {
+  .workbench-page {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+
+  .workbench-header,
+  .health-row {
+    flex-wrap: wrap;
+    height: auto;
+    flex-basis: auto;
+  }
+
+  .status-block,
+  .config-bar {
+    flex-wrap: wrap;
+  }
+
+  .config-bar,
+  .workbench-main,
+  .approval-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .workbench-main {
+    grid-template-rows: auto;
+    overflow: visible;
+  }
+
+  .buyer-work-panel,
+  .conversation-panel,
+  .agent-panel,
+  .approval-panel,
+  .trace-panel {
+    grid-column: 1;
+    grid-row: auto;
+    min-height: 360px;
+  }
+
   .script-library-head,
   .script-card-top {
     flex-direction: column;
@@ -2634,6 +3420,12 @@ textarea:focus {
 
   .script-card-list {
     grid-template-columns: 1fr;
+  }
+
+  .aux-model-picker {
+    flex-basis: 100%;
+    max-width: none;
+    margin-left: 0;
   }
 
   .script-card-top button,
